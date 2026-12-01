@@ -484,6 +484,7 @@ label.f{font-weight:700;font-size:14.5px;color:var(--ink2);margin-bottom:7px}
 .wb-note+.wb-tot{margin-top:1.4mm}
 [hidden]{display:none!important}
 .gbs{display:grid;gap:12px}
+.kr-tl{padding:6px 16px}.kr-st{display:flex;gap:12px;align-items:flex-start;padding:10px 0;border-bottom:1px solid var(--blush2)}.kr-st:last-child{border-bottom:0}.kr-st b{flex:none;width:28px;height:28px;border-radius:50%;background:var(--berry);color:#fff;display:flex;align-items:center;justify-content:center;font-size:14px}.kr-st strong{display:block;font-size:15px}.kr-st span{display:block;color:var(--mauve);font-size:13px;margin-top:2px}
 .ykits{padding:6px 14px}.ykit{display:flex;gap:10px;align-items:center;justify-content:space-between;width:100%;background:none;border:0;border-bottom:1px solid var(--blush2);padding:11px 0;text-align:left;font:inherit;color:inherit;cursor:pointer;flex-wrap:wrap}.ykit:last-child{border-bottom:0}
 .gb{display:flex;gap:14px;align-items:center;width:100%;text-align:left;background:#fff;border:1px solid var(--line);border-radius:18px;padding:16px;cursor:pointer;box-shadow:var(--shadow);color:var(--cocoa);transition:transform .15s,border-color .15s,box-shadow .15s}
 .gb:hover{transform:translateY(-2px);border-color:var(--berry);box-shadow:0 14px 30px -14px rgba(157,42,88,.4)}
@@ -939,7 +940,8 @@ const when = iso => { try { return new Date(iso).toLocaleString('en-PH', {dateSt
 const REGIONS = ['Luzon', 'Visayas', 'Mindanao'];
 const FUANS = {FUAN: 'Fuan GB2', FUAN3: 'Fuan GB3', FUAN4: 'Fuan GTT', FUAN5: 'Last Fuan GB for the year'}, PAYNOW = {FUAN3: 1, FUAN4: 1, FUAN5: 1, MAMMOTH: 1};
 const fuanName = f => (S.cfg && S.cfg.forms && S.cfg.forms[f] && S.cfg.forms[f].title) || FUANS[f] || f;
-const noShipNow = f => f === 'MAMMOTH' ? !(S.cfg.mm && S.cfg.mm.shipNow) : (f === 'FUAN5' ? !(S.cfg.fu5 && S.cfg.fu5.shipNow) : false);
+const isShop = f => f === 'MAMMOTH' || f === 'KERUN';
+const noShipNow = f => f === 'KERUN' ? !(S.cfg.kr && S.cfg.kr.shipNow) : f === 'MAMMOTH' ? !(S.cfg.mm && S.cfg.mm.shipNow) : (f === 'FUAN5' ? !(S.cfg.fu5 && S.cfg.fu5.shipNow) : false);
 const tierPrice = (p, q) => p && p.tier && q >= p.tier.qty ? p.tier.price : p.vialPrice;
 const tierNote = p => p && p.tier ? fmt(p.vialPrice).replace('.00', '') + ' each · ' + fmt(p.tier.price).replace('.00', '') + ' each for ' + p.tier.qty + ' or more' : '';
 
@@ -1037,7 +1039,7 @@ const S = {
   draft: {name: '', phone: store.get('blvc_phone', ''), region: '', note: '', combined: false, mammothRef: '', a: {st: '', br: '', ci: '', pr: '', zp: '', lm: ''}, payNow: '', lab: []},
   mm: null, editing: null, editBase: {}, order: null, justSaved: '', busy: false, error: '',
   find: {ref: '', phone: store.get('blvc_phone', ''), error: ''},
-  admin: {token: '', data: null, tab: 'orders', f: {q: '', form: '', pay: '', status: ''}, edit: null, error: '', prodQ: ''}
+  admin: {token: '', data: null, tab: 'orders', f: {q: '', form: '', pay: '', status: '', batch: null}, edit: null, error: '', prodQ: ''}
 };
 const byKey = p => p.form + '|' + p.code;
 const prodOf = (form, code) => S.products.find(p => p.form === form && p.code === code);
@@ -1089,7 +1091,9 @@ function kitInfo(p, qty) {
   const rest = total % size;
   return {size, base, baseRest: base % size, rest, needed: rest ? size - rest : 0, mineComplete, mineWait: qty - mineComplete};
 }
+const krWater = p => /water|suppl/i.test(String(p.category || '') + ' ' + String(p.name || '')) || !!p.addon;
 function minFor(p) {
+  if (S.form === 'KERUN' && p.kitSize > 1 && !krWater(p) && kitInfo(p, 0).baseRest > 0) return 1;   // the server checks you already have a real Kerun order
   if (false && S.cfg.singleVial && p.single !== false && p.kitSize > 1 && !(p.sizes && p.sizes.length) && kitInfo(p, 0).baseRest > 0) return 1;
   return p.min;
 }
@@ -1133,7 +1137,7 @@ function calc() {
   const combined = hl || (d.combined && S.mm && S.mm.ref === d.mammothRef.trim().toUpperCase());
   const region = hl ? '' : (combined ? S.mm.region : d.region);
   const onlyAddons = items.length > 0 && items.every(i => i.p.addon);
-  const mmc = cfg.mm || {}, isMM = f === 'MAMMOTH', bigPack = isMM && mmc.packBigFee > 0 && sub > mmc.packBigOver, noShipF = isMM ? !mmc.shipNow : (f === 'FUAN5' && !(cfg.fu5 && cfg.fu5.shipNow));
+  const mmc = cfg.mm || {}, isMM = f === 'MAMMOTH', bigPack = isMM && mmc.packBigFee > 0 && sub > mmc.packBigOver, noShipF = f === 'KERUN' ? !(cfg.kr && cfg.kr.shipNow) : isMM ? !mmc.shipNow : (f === 'FUAN5' && !(cfg.fu5 && cfg.fu5.shipNow));
   const packaging = (onlyAddons || hl || (combined && S.mm && S.mm.hold)) ? 0 : (bigPack ? mmc.packBigFee : cfg.packagingFee);
   const keptShip = (S.editing && S.editing.shipping) || 0, shipLater = noShipF && !combined && !keptShip;
   const shipping = combined ? 0 : (noShipF ? keptShip : (region ? cfg.ship[region] : 0));
@@ -1449,9 +1453,9 @@ function startCountdowns() {
       ['d', 'h', 'm', 's'].forEach(u => { const b = el.querySelector('[data-u="' + u + '"]'), v = String(p[u]).padStart(2, '0'); if (b && b.textContent !== v) { b.textContent = v; if (!REDUCED()) { b.classList.remove('flip'); void b.offsetWidth; b.classList.add('flip'); } } });
       el.classList.toggle('hot', left < 864e5);
     });
-    if (ended) { clearInterval(S.cdT); refreshPublic().then(() => { if (S.view === 'welcome') render(); }); }
+    if (ended) { clearInterval(S.cdT); refreshPublic().then(() => { if (S.view === 'welcome') render(); else if (S.view === 'shop' && !S.editing && S.cfg.forms[S.form] && !S.cfg.forms[S.form].open) { toast('This group buy has just closed. Thank you for joining!'); go('welcome'); } }); }
   };
-  S.cdT = setInterval(() => { if (S.view !== 'welcome') { clearInterval(S.cdT); return; } tick(); }, 1000);
+  S.cdT = setInterval(() => { if (S.view !== 'welcome' && S.view !== 'shop') { clearInterval(S.cdT); return; } tick(); }, 1000);
 }
 function revealOnScroll() {
   const els = document.querySelectorAll('.rv'); if (!els.length) return;
@@ -1473,6 +1477,7 @@ function gbInfo(k) {
     return {ico: ICON.heart, tag: 'Batch 2', desc: 'In stock in the Philippines · pay when you order · J&amp;T or Lalamove', facts: nt + '<span class="fact">Pay when you order</span>' + pbf, co,
       peek: I.names && I.names.length ? '<p class="small muted" style="margin:0 0 6px">A few of the ' + (I.count || I.names.length) + ' items:</p><div class="chips2">' + I.names.map(n => '<span class="fact">' + esc(n) + '</span>').join('') + '</div>' : ''};
   }
+  if (k === 'KERUN') return {ico: ICON.box, tag: 'Now open', desc: 'Kerun by the vial · 10 vials make a kit · a kit goes through once it is complete', facts: '<span class="fact">Min. 2 vials per peptide</span><span class="fact">Pay the packaging fee to secure</span><span class="fact">Refund if a kit is not completed</span>' + (noShipNow('KERUN') ? '<span class="fact">No shipping fee for now</span>' : ''), co, peek: ''};
   if (k === 'MAMMOTH') { const lb = S.cfg.labels, mmc = S.cfg.mm || {}; return {ico: ICON.box, tag: 'Now open', desc: 'Pick peptides by the vial · 10 vials make a kit', facts: '<span class="fact">Min. 2 vials per peptide</span>' + (mmc.shipNow ? '' : '<span class="fact">No shipping fee for now</span>') + (lb && lb.open ? '<span class="fact">Vial labels optional' + (lb.fee > 0 ? ' · ' + fmt(lb.fee).replace('.00', '') + ' per vial' : '') + '</span>' : ''), co, peek: ''}; }
   return {ico: ICON.drop, tag: k === 'FUAN3' ? 'New' : '', desc: 'Half kit (5 vials) or a full kit (10 vials)', facts: '', co, peek: ''};
 }
@@ -1728,12 +1733,21 @@ function welcomeHtml() {
   const F = S.cfg.forms;
   const recent = store.get('blvc_recent', []);
   const pill = f => f.open ? '<span class="pill open">Open</span>' : '<span class="pill closed">Closed</span>';
-  const order = ['MAMMOTH', 'FUAN5', 'FUAN4', 'YIXING'].filter(k => F[k] && F[k].open);
+  const order = ['KERUN', 'MAMMOTH', 'FUAN5', 'FUAN4', 'YIXING'].filter(k => F[k] && F[k].open);
   const gb = k => {
     const g = gbInfo(k);
     return '<div class="gbx flo rv"><button class="gb" data-go="' + k + '"><span class="ico">' + g.ico + '</span><span class="grow"><span class="tt">' + esc(F[k].title) + ' ' + pill(F[k]) + (g.tag ? ' <span class="pill new">' + g.tag + '</span>' : '') + '</span><span class="ds" style="display:block">' + g.desc + '</span></span><span class="go">' + ICON.go + '</span></button>' +
       (g.facts ? '<div class="facts">' + g.facts + '</div>' : '') + (g.co || '') +
       (g.peek ? '<details class="peek"><summary>What is inside</summary><div class="peekin">' + g.peek + '</div></details>' : '') + '</div>';
+  };
+  const kerunExtra = () => {
+    const f = F.KERUN; if (!f || !f.open) return '';
+    const day = (ms, n) => new Date(ms + n * 864e5).toLocaleDateString('en-PH', {month: 'short', day: 'numeric', timeZone: 'Asia/Manila'});
+    const close = f.cutoff || 0, steps = close ? [['Orders close', new Date(close).toLocaleString('en-PH', {month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit', hour12: true, timeZone: 'Asia/Manila'}), 'Kits are counted. Incomplete kits are refunded.'], ['Supplier dispatches', day(close, 1), 'The day after the group buy closes'], ['Arrives at Bellavié', day(close, 8) + ' – ' + day(close, 11), '7–10 days after dispatch'], ['We pack and ship to you', day(close, 9) + ' – ' + day(close, 14), '1–3 days to pack and ship']] : [];
+    const tl = steps.length ? '<div class="sech"><h2>Kerun GB 2 timeline</h2><span>Holiday delays are possible</span></div><div class="card kr-tl rv">' + steps.map((x, i) => '<div class="kr-st"><b>' + (i + 1) + '</b><div><strong>' + esc(x[0]) + ' · ' + esc(x[1]) + '</strong><span>' + esc(x[2]) + '</span></div></div>').join('') + '</div>' : '';
+    const kk = (S.kerunKits || []).map(k => { const pct = Math.round(k.have / k.per * 100); return '<button class="ykit" data-kkit="' + esc(k.code) + '"><span class="grow"><b>' + esc(k.name) + '</b> <span class="muted small">' + esc(k.spec) + '</span><span class="bar" aria-hidden="true"><i style="width:' + pct + '%"></i></span></span><span class="num small"><b>' + k.have + '</b> of ' + k.per + ' vials<br><span class="muted">' + k.need + ' more needed</span></span></button>'; }).join('');
+    const bn = '<div class="sech"><h2>Kerun kits in the bunuan</h2><span>Join one to complete it</span></div>' + (kk ? '<div class="card ykits flo rv">' + kk + '</div>' : '<div class="card center rv"><p class="muted" style="margin:0">No kit is waiting right now. Every kit ordered so far is complete.</p></div>');
+    return tl + bn;
   };
   const ykits = (S.yixKits || []).map(k => { const pct = Math.round(k.have / k.per * 100); return '<button class="ykit" data-ykit="' + esc(k.code) + '"><span class="grow"><b>' + esc(k.name) + '</b> <span class="muted small">' + esc(k.spec) + '</span><span class="bar" aria-hidden="true"><i style="width:' + pct + '%"></i></span></span><span class="tag kit">' + k.have + ' of ' + k.per + ' vials · ' + k.need + ' more</span></button>'; }).join('');
   return '<div class="land"><section class="heroX flo"><span class="sp s1"></span><span class="sp s2"></span><span class="sp s3"></span>' + heroVials() + '<img class="herologo" src="' + LOGO + '" alt="' + esc(S.cfg.businessName) + '">' + (S.cfg.welcomeTag ? '<div class="eyebrow">' + esc(S.cfg.welcomeTag) + '</div>' : '') +
@@ -1744,7 +1758,7 @@ function welcomeHtml() {
     (order.length ? '<div class="sech"><h2>Open group buys</h2><span>Tap one to start</span></div>' : '') + '<div class="gbs">' + order.map(gb).join('') +
         (!order.length ? '<div class="card center"><p class="muted">' + (S.cfg.poll && S.cfg.poll.open ? 'Our next group buy is being decided right now. Cast your vote below 💗' : 'No group buy is open right now. Please check back soon.') + '</p></div>' : '') +
     '</div>' +
-    rateHtml() + pollHtml() + bingoHtml() + (S.cfg.poll && !pollDone() ? '' : '<div class="card center rv" style="margin-top:14px"><h2 class="h-md" style="margin-bottom:4px">Compare prices</h2><p class="hint" style="margin:0 0 10px">Build a sample cart and see what it costs in KERUN, MAMMOTH and Yixing.</p><button class="btn soft" id="goCmp2">' + ICON.cart2 + ' Open the sample cart</button></div>') + newsHtml() + cartCardsHtml() +
+    kerunExtra() + rateHtml() + pollHtml() + bingoHtml() + (S.cfg.poll && !pollDone() ? '' : '<div class="card center rv" style="margin-top:14px"><h2 class="h-md" style="margin-bottom:4px">Compare prices</h2><p class="hint" style="margin:0 0 10px">Build a sample cart and see what it costs in KERUN, MAMMOTH and Yixing.</p><button class="btn soft" id="goCmp2">' + ICON.cart2 + ' Open the sample cart</button></div>') + newsHtml() + cartCardsHtml() +
     (S.cfg.forms.YIXING && S.cfg.forms.YIXING.open && ykits ? '<div class="sech"><h2>Yixing kits still open</h2><span>Join one to complete it</span></div><div class="card ykits flo rv">' + ykits + '</div>' : '') +
     '<div class="sech"><h2>How it works</h2></div><div class="steps3 rv"><div><b>1</b><strong>Choose &amp; order</strong><span>Pick your items, or save your cart and finish later.</span></div><div><b>2</b><strong>Send payment</strong><span>Pay and upload your screenshot.</span></div><div><b>3</b><strong>We ship it</strong><span>Get your tracking number here.</span></div></div>' +
     '<div class="sech"><h2>Already ordered?</h2></div><div class="tools"><button class="btn ghost" id="findBtn">' + ICON.search + ' Find or edit order</button><button class="btn ghost" id="payBtn">' + ICON.card + ' Upload payment</button></div>' +
@@ -2039,7 +2053,7 @@ async function openInvRec(rec, drafts, opts) {
 }
 /* the quick invoice for one order (the Invoice button inside every order) */
 function openInvoice(o) { openInvRec({refs: [o.ref], createdAt: o.createdAt}, null, {more: true}); }
-const INV_FORMS = ['FUAN5', 'FUAN4', 'MAMMOTH', 'FUAN', 'FUAN3', 'YIXING'];
+const INV_FORMS = ['KERUN', 'FUAN5', 'FUAN4', 'MAMMOTH', 'FUAN', 'FUAN3', 'YIXING'];
 const invBlock = form => ({form: form || 'FUAN4', items: [{code: '', unit: 'Vial', qty: 1}], pk: '', sh: '', vouchers: ''});
 function invBlank() { return {no: '', name: '', phone: '', email: '', region: 'Luzon', address: '', refs: [], blocks: [], custom: [], pk: '', sh: '', addrAuto: false, note: '', paid: 'No', prev: null, err: ''}; }
 function invLoad(rec) {
@@ -2262,24 +2276,27 @@ async function startForm(form, resume) {
   S.editing = null; S.editBase = {}; S.editBasePrice = {};
   S.draft = {name: '', phone: store.get('blvc_phone', ''), region: '', note: '', combined: false, mammothRef: '', a: {st: '', br: '', ci: '', pr: '', zp: '', lm: ''}, payNow: '', lab: []};
   if (resume) applyCartTo(form, resume);
-  go(form === 'MAMMOTH' ? 'shop' : 'fuan');
+  go(isShop(form) ? 'shop' : 'fuan');
 }
 function shopView() {
-  const f = S.cfg.forms.MAMMOTH, e = S.editing;
+  const f = S.cfg.forms[S.form] || S.cfg.forms.MAMMOTH, e = S.editing, KR = S.form === 'KERUN';
   $('#app').innerHTML =
     '<div class="top"><button class="iconbtn" id="back" aria-label="Back">' + ICON.back + '</button><div class="grow"><div class="ttl">' + esc(f.title) + '</div><div class="sub">' + (e ? 'Editing ' + esc(e.ref) : 'Choose your vials') + '</div></div></div>' +
     (!f.open && !e ? '<div class="alert err">This group buy is closed for new orders right now.</div>' : '') +
-    '<details class="how"><summary>' + ICON.heart + ' How ordering works</summary><ul>' +
+    (KR ? '<div class="cdwrap" style="padding:0 0 10px">' + (f.cutoff ? cdHtml(f.cutoff) : '') + '</div><details class="how" open><summary>' + ICON.heart + ' How Kerun GB 2 works</summary><ul><li>Kerun sells by the <b>kit of 10 vials</b>. You can order per vial: vials from everyone are pooled, and a kit only goes through once it is <b>complete</b>.</li><li>Pay the <b>packaging fee</b> to secure your order. You pay the rest after your kits are complete.</li><li>If a kit is <b>not completed</b> by the cut-off, your payment for it is <b>refunded</b>.</li><li>Each item needs at least <b>2 vials</b>. You can add just <b>1 vial</b> to a kit already in the bunuan only if you <b>already have a Kerun order</b> with at least 2 vials of a peptide. BAC water and supplies do not count.</li></ul></details>' : '') +
+    (KR ? '' : '<details class="how"><summary>' + ICON.heart + ' How ordering works</summary><ul>' +
       '<li>Order <b>per vial</b> or <b>per kit</b> (' + 10 + ' vials). Each item needs at least <b>2 vials</b>.</li>' +
       '<li>Add what you need, tap <b>Review order</b>, enter your details and send your payment.</li>' +
-      '<li>Your invoice and reference number appear right after you place your order.</li></ul></details>' +
+      '<li>Your invoice and reference number appear right after you place your order.</li></ul></details>') +
     '<div class="search"><span>' + ICON.search + '</span><input class="in" id="q" type="search" placeholder="Search a peptide, e.g. tirzepatide" aria-label="Search products" value="' + esc(S.q) + '"></div>' +
     '<div class="cats" id="cats" role="group" aria-label="Categories"></div><div class="chips" id="chips"></div><div id="list"></div><div id="cartbar"></div>';
   $('#back').onclick = () => { if (e) { go('done'); } else go('welcome'); };
+  if ($('#newInstead')) $('#newInstead').onclick = () => startForm('MAMMOTH');
   $('#q').oninput = ev => { S.q = ev.target.value; renderList(); };
   $('#list').onclick = listClick;
   $('#list').onchange = listChange;
   renderCats(); renderChips(); renderList(); renderCartBar();
+  if (KR) startCountdowns();
 }
 function renderCats() {
   const el = $('#cats'); if (!el) return;
@@ -2403,7 +2420,7 @@ const labOn = () => S.form === 'MAMMOTH' && !S.editing && S.cfg.labels && S.cfg.
 const labCodes = () => labOn() ? calc().items.filter(i => (S.draft.lab || []).includes(i.p.code)) : [];
 const labVialsNow = () => labCodes().reduce((a, i) => a + i.q, 0);
 const labFeeNow = () => Math.round(labFeeEach() * labVialsNow() * 100) / 100;
-const payTotal = () => Math.round((calc().total + labFeeNow()) * 100) / 100;
+const payTotal = () => S.form === 'KERUN' ? calc().packaging : Math.round((calc().total + labFeeNow()) * 100) / 100;
 function labelChoiceHtml() {
   if (!labOn()) return '';
   const it = calc().items, fee = labFeeEach();
@@ -2421,6 +2438,7 @@ function bindLabChoice() {
 }
 function payChoiceHtml() {
   const m = S.draft.payNow;
+  if (S.form === 'KERUN') return '<div class="card"><h2 class="h-md" style="margin-bottom:4px">Secure your order</h2><p class="small muted" style="margin:0 0 12px">Pay the <b>packaging fee</b> to secure your order. The rest is paid once your kits are complete, and your payment is <b>refunded</b> if a kit is not completed. A cart does not reserve anything.</p><div class="seg two" id="payChoice"><button class="opt" type="button" data-pn="now" aria-pressed="' + (m === 'now') + '">Pay packaging fee now<small>Secure my order</small></button><button class="opt" type="button" data-pn="later" aria-pressed="' + (m === 'later') + '">Not yet<small>Keep it in my cart</small></button></div></div>';
   return '<div class="card"><h2 class="h-md" style="margin-bottom:4px">Ready to pay?</h2><p class="small muted" style="margin:0 0 12px">We take orders as they are paid. If you are not ready yet, your items stay in your cart, but <b>a cart does not reserve anything</b>.</p>' +
     '<div class="seg two" id="payChoice"><button class="opt" type="button" data-pn="now" aria-pressed="' + (m === 'now') + '">Yes, I will pay now<small>Place my order</small></button><button class="opt" type="button" data-pn="later" aria-pressed="' + (m === 'later') + '">Not yet<small>Keep it in my cart</small></button></div></div>';
 }
@@ -2457,7 +2475,7 @@ function detailsView() {
   const c = calc(), e = S.editing, d = S.draft;
   if (!c.items.length) { go('shop'); toast(MSG.empty); return; }
   $('#app').innerHTML =
-    '<div class="top"><button class="iconbtn" id="back" aria-label="Back to items">' + ICON.back + '</button><div class="grow"><div class="ttl">Your details</div><div class="sub">' + (e ? 'Editing ' + esc(e.ref) : esc(S.cfg.forms.MAMMOTH.title)) + '</div></div></div>' +
+    '<div class="top"><button class="iconbtn" id="back" aria-label="Back to items">' + ICON.back + '</button><div class="grow"><div class="ttl">Your details</div><div class="sub">' + (e ? 'Editing ' + esc(e.ref) : esc((S.cfg.forms[S.form] || S.cfg.forms.MAMMOTH).title)) + '</div></div></div>' +
     detailsForm(false) +
     vchCard() + '<div class="card"><h2 class="h-md" style="margin-bottom:6px">Your order</h2><div id="summary"></div></div>' +
     (e ? '' : labelChoiceHtml() + payChoiceHtml()) + '<div id="payArea"></div>' +
@@ -2575,7 +2593,7 @@ function summaryHtml() {
     vchLines(c.vc.parts) +
     '<div class="line total"><span>Total</span><span class="num">' + fmt(c.total) + '</span></div>';
 }
-function renderSummary() { const el = $('#summary'); if (el) el.innerHTML = summaryHtml(); const pa = $('#payamt'); if (pa) pa.textContent = fmt(S.form === 'MAMMOTH' ? payTotal() : calc().total); }
+function renderSummary() { const el = $('#summary'); if (el) el.innerHTML = summaryHtml(); const pa = $('#payamt'); if (pa) pa.textContent = fmt(isShop(S.form) ? payTotal() : calc().total); }
 function dupAsk(ref) {
   return new Promise(res => {
     modal('<h2 class="h-lg">You already have an order</h2><p class="muted" style="margin:10px 0 18px">You placed order <b>' + esc(ref) + '</b> from this phone. To add or change items, edit that order so you keep one reference number. Placing again makes a second reference number.</p>' +
@@ -2597,7 +2615,7 @@ async function place() {
   const fail = m => { err.innerHTML = '<div class="alert err" role="alert">' + esc(m) + '</div>'; err.scrollIntoView({behavior: 'smooth', block: 'center'}); };
   if (d.name.trim().length < 2) return fail(MSG.name);
   if (!d.phone.trim()) return fail(MSG.phone);
-  if (S.form === 'MAMMOTH' && !e) {
+  if (isShop(S.form) && !e) {
     if (!d.payNow) { const pc = $('#payChoice'); if (pc) pc.scrollIntoView({behavior: 'smooth', block: 'center'}); return fail('Please tell us if you are ready to pay now, or keep your items in your cart.'); }
     if (d.payNow === 'later') return keepInCart();
   }
@@ -2607,7 +2625,7 @@ async function place() {
   else if (d.combined) {
     if (!(S.mm && S.mm.ref === d.mammothRef.trim().toUpperCase())) return fail(MSG.mmCheck);
   } else if (!d.region) return fail(MSG.region);
-  const needAddr = (S.form === 'MAMMOTH' || S.form === 'FUAN5') && !e && !holdT2 && !d.combined;
+  const needAddr = (isShop(S.form) || S.form === 'FUAN5') && !e && !holdT2 && !d.combined;
   if (needAddr && !mmAddrOk(d.a)) { const ab = $('#mmAddr'); if (ab) ab.scrollIntoView({behavior: 'smooth', block: 'center'}); return fail('Please complete your delivery address: street, barangay, city, province and a 4-digit ZIP code.'); }
   if (needsPayNow() && !(S.fp && S.fp.img)) { fail('Upload your payment screenshot to place your order.'); const pl = $('#pfl'); if (pl) pl.scrollIntoView({behavior: 'smooth', block: 'center'}); return; }
   const payload = {form: S.form, name: d.name, phone: d.phone, region: d.region, note: d.note,
@@ -2616,7 +2634,7 @@ async function place() {
   if (S.form === 'MAMMOTH' && !e && labCodes().length) payload.labels = labCodes().map(i => i.p.code);
   if (holdQ) payload.hold = S.hold.ans;
   payload.vouchers = (d.vlist || []).map(v => v.code);
-  if (needsPayNow()) payload.proof = {image: proofJpeg(drawProof({kind: 'ORDER', ref: (((S.cfg.forms[S.form] || {}).title || S.form) + ' ORDER · ' + d.name.trim()).toUpperCase(), amount: String(S.form === 'MAMMOTH' ? payTotal() : c.total), img: S.fp.img}, Date.now() + (S.fp.off || 0)))};
+  if (needsPayNow()) payload.proof = {image: proofJpeg(drawProof({kind: 'ORDER', ref: (((S.cfg.forms[S.form] || {}).title || S.form) + ' ORDER · ' + d.name.trim()).toUpperCase(), amount: String(isShop(S.form) ? payTotal() : c.total), img: S.fp.img}, Date.now() + (S.fp.off || 0)))};
   if (!e && !(S.dupAsked && S.dupAsked[S.form])) {
     const rec = store.get('blvc_recent', []).filter(x => x.form === S.form)[0];
     if (rec) {
@@ -2635,13 +2653,13 @@ async function place() {
     S.editing = null; S.editBase = {}; S.editBasePrice = {}; if (S.fp) S.fp.img = null;
     if (!e) clearLocalCart(S.form);
     go('done'); toast(e ? MSG.updated : (PAYNOW[r.order.form] ? 'Order placed with your payment' : MSG.saved));
-  } catch (ex) { fail(ex.message); btn.disabled = false; btn.textContent = e ? 'Save changes' : needsPayNow() ? 'Place order & send payment' : 'Place my order'; if (!e && S.form === 'MAMMOTH') drawPayArea(); }
+  } catch (ex) { fail(ex.message); btn.disabled = false; btn.textContent = e ? 'Save changes' : needsPayNow() ? 'Place order & send payment' : 'Place my order'; if (!e && isShop(S.form)) drawPayArea(); }
 }
 
 /* ---------- Fuan */
-const needsPayNow = () => !!PAYNOW[S.form] && !S.editing && (S.form !== 'MAMMOTH' || (S.draft && S.draft.payNow === 'now'));
+const needsPayNow = () => !!PAYNOW[S.form] && !S.editing && (!isShop(S.form) || (S.draft && S.draft.payNow === 'now'));
 function fuanPayCard() {
-  return '<div class="card paycard"><h2 class="h-md" style="margin-bottom:6px">Pay to place your order</h2><p style="margin:0 0 12px;font-size:15.5px">Send exactly <b class="num" id="payamt"></b>, then upload your screenshot. Your order is only placed with your payment.</p><div id="pinfo"><div class="spin" style="margin:10px auto"></div></div>' +
+  return '<div class="card paycard"><h2 class="h-md" style="margin-bottom:6px">' + (S.form === 'KERUN' ? 'Pay the packaging fee to secure your order' : 'Pay to place your order') + '</h2><p style="margin:0 0 12px;font-size:15.5px">Send exactly <b class="num" id="payamt"></b>' + (S.form === 'KERUN' ? ' (packaging fee), then upload your screenshot. The balance for your items is paid after your kits are complete. If a kit is not completed, we refund you.' : ', then upload your screenshot. Your order is only placed with your payment.') + '</p><div id="pinfo"><div class="spin" style="margin:10px auto"></div></div>' +
     '<div class="field" style="margin:14px 0 0"><label class="btn ghost" id="pfl" for="pf" style="cursor:pointer">' + ICON.card + ' <span id="pft">Choose payment screenshot</span></label><input type="file" id="pf" accept="image/*" style="position:absolute;opacity:0;width:1px;height:1px"><img id="ppv" alt="Your payment screenshot" style="display:none;max-width:100%;max-height:260px;border-radius:12px;border:1.5px solid var(--blush2);margin-top:10px"></div></div>';
 }
 function bindFuanPay() {
@@ -2744,8 +2762,10 @@ const localNum = n => { n = String(n || '').replace(/\D/g, ''); return n.indexOf
 const waWeb = t => 'https://api.whatsapp.com/send?phone=' + S.cfg.adminWhatsapp + '&text=' + encodeURIComponent(t);
 const waApp = t => 'whatsapp://send?phone=' + S.cfg.adminWhatsapp + '&text=' + encodeURIComponent(t);
 /* the amount the customer still has to pay (order + vial labels, minus what they already sent) */
+const dueNowOf = o => (o.form === 'KERUN' && o.secureFee != null && !o.secured) ? Math.max(0, Math.round((o.secureFee - (o.paid || 0)) * 100) / 100) : o.due;
 function balAlert(o, fresh) {
   if (o.due == null || o.status === 'Removed') return '';
+  if (o.form === 'KERUN' && o.secureFee != null) return o.secured ? '<div class="alert ok" style="font-size:16px"><b>Your order is secured.</b><br><span class="small">Balance for your items: <b class="num">' + fmt(o.due) + '</b>, paid once all your kits are complete. If a kit is not completed, your payment is refunded.</span></div>' : '<div class="alert warn" style="font-size:16px"><b>Pay the packaging fee to secure your order: <span class="num">' + fmt(dueNowOf(o)) + '</span></b><br><span class="small">The balance for your items (' + fmt(o.due - dueNowOf(o)) + ') is paid after your kits are complete. If a kit is not completed, your payment is refunded.</span></div>';
   if (o.due > 0.004) return '<div class="alert warn" style="font-size:16px"><b>' + (o.paid > 0 ? (fresh === 'updated' ? 'New balance to pay: ' : 'Balance to pay: ') : 'Amount to pay: ') + '<span class="num">' + fmt(o.due) + '</span></b><br><span class="small">Order total ' + fmt(o.grandTotal) + (o.labFee > 0 ? ' (includes vial labels ' + fmt(o.labFee) + ')' : '') + (o.paid > 0 ? ' · you paid ' + fmt(o.paid) : '') + '. Tap "Upload payment proof" below to send it.</span></div>';
   if (o.over > 0.004) return '<div class="alert ok"><b>You paid ' + fmt(o.over) + ' more than your order total.</b> We will sort out the difference with you on WhatsApp.</div>';
   if (o.paid > 0) return '<div class="alert ok"><b>Fully paid.</b> You have paid ' + fmt(o.paid) + ', no balance left.</div>';
@@ -2767,12 +2787,12 @@ function doneView() {
     '<div class="stack"><button class="btn" id="copyInv2">' + ICON.copy + ' Copy invoice</button><button class="btn ghost" id="copyNum">' + ICON.copy + ' Copy WhatsApp number</button>' +
     '<a class="btn soft" href="' + esc(waApp(o.invoice)) + '">' + ICON.wa + ' Open in the WhatsApp app</a></div></div>' +
     '<a class="btn soft" href="' + esc(S.cfg.communityLink) + '" target="_blank" rel="noopener">' + ICON.wa + ' Join our WhatsApp community</a></div>' +
-    (o.status !== 'Removed' && !(o.due != null && o.due <= 0.004) ? '<div class="card" style="margin-top:16px"><h2 class="h-md" style="margin-bottom:4px">' + (o.due > 0.004 ? 'Pay <span class="num">' + fmt(o.due) + '</span>' : 'Ready to pay?') + '</h2><p class="small muted" style="margin-bottom:12px">Upload your payment screenshot here. We add a watermark with this reference number for you.</p><button class="btn" id="payBtn2">' + ICON.up + ' Upload payment proof</button><div id="paylist" style="margin-top:12px"></div></div>' : '') +
+    (o.status !== 'Removed' && !(o.due != null && o.due <= 0.004) ? '<div class="card" style="margin-top:16px"><h2 class="h-md" style="margin-bottom:4px">' + (o.due > 0.004 ? 'Pay <span class="num">' + fmt(dueNowOf(o)) + '</span>' : 'Ready to pay?') + '</h2><p class="small muted" style="margin-bottom:12px">Upload your payment screenshot here. We add a watermark with this reference number for you.</p><button class="btn" id="payBtn2">' + ICON.up + ' Upload payment proof</button><div id="paylist" style="margin-top:12px"></div></div>' : '') +
     (o.form === 'MAMMOTH' && o.status !== 'Removed' && S.cfg.labels && S.cfg.labels.open ? '<div class="card" style="margin-top:16px"><h2 class="h-md" style="margin-bottom:4px">Vial labels (optional)</h2><p class="small muted" style="margin-bottom:12px">We already have your delivery address. Want vial labels &amp; numbers' + (S.cfg.labels.fee > 0 ? ' (' + fmt(S.cfg.labels.fee) + ' per vial, optional)' : ' (optional)') + '.</p><button class="btn" id="goAddr">Add vial labels</button><div id="addrErr"></div></div>' : '') +
     '<div style="height:18px"></div>' + receiptHtml(o) +
     (o.lockReason ? '<div class="alert warn" style="margin-top:16px">' + esc(o.lockReason) + '</div>' : '') +
     '<div class="stack" style="margin-top:18px">' +
-    (o.editable ? '<button class="btn ghost" id="editBtn">Edit this order</button><button class="btn danger" id="rmBtn">' + ICON.trash + ' Remove this order</button>' : '') +
+    (o.form === 'MAMMOTH' && S.cfg.forms[o.form] && S.cfg.forms[o.form].open ? '<button class="btn' + (o.batchLocked ? '' : ' ghost') + '" id="newBatchBtn">' + (o.batchLocked ? 'Place a new order for ' + esc(S.cfg.batch || 'the new batch') : 'Place a separate new order') + '</button>' : '') + (o.editable ? '<button class="btn ghost" id="editBtn">Edit this order</button><button class="btn danger" id="rmBtn">' + ICON.trash + ' Remove this order</button>' : '') +
     '<button class="btn ghost" id="copyInv">' + ICON.copy + ' Copy invoice text</button><button class="btn soft" id="homeBtn">Back to home</button></div>';
   if ($('#payBtn2')) {
     $('#payBtn2').onclick = () => openPay(o);
@@ -2788,6 +2808,7 @@ function doneView() {
   $('#copyNum').onclick = () => copyText(localNum(S.cfg.adminWhatsapp), MSG.copiedNum);
   $('#homeBtn').onclick = () => { S.justSaved = ''; go('welcome'); };
   if (o.editable) { $('#editBtn').onclick = beginEdit; $('#rmBtn').onclick = removeOrder; }
+  if ($('#newBatchBtn')) $('#newBatchBtn').onclick = () => startForm(o.form);
 }
 const vTag = o => o.voucher ? '<span class="tag ok">voucher ' + esc(o.voucher.code) + ' −' + fmt(o.voucher.amount) + '</span>' : '';
 function guestTag(ref) {
@@ -2802,7 +2823,7 @@ function beginEdit() {
   S.draft = {name: o.name, phone: o.phone, region: o.region, note: o.note, combined: o.shipOpt !== 'Standard', mammothRef: o.mammothRef || '', vlist: vdefsOf(o)};
   if (S.draft.combined) S.mm = {ref: o.mammothRef, region: o.region, hold: !!o.hostHold};
   S.justSaved = '';
-  go(o.form === 'MAMMOTH' ? 'shop' : 'fuan');
+  go(isShop(o.form) ? 'shop' : 'fuan');
 }
 async function removeOrder() {
   const o = S.order;
@@ -2854,7 +2875,7 @@ const blankPay = () => ({code: '', due: 0, kind: 'ORDER', ref: '', phone: store.
 S.pay = blankPay();
 function openPay(o) {
   S.pay = blankPay();
-  if (o) { S.pay.ref = o.ref; S.pay.phone = o.phone || S.pay.phone; const amt = o.due != null ? o.due : o.total; S.pay.amount = String(amt); S.pay.due = amt; S.pay.from = o.yix ? 'yixdone' : 'done'; }
+  if (o) { S.pay.ref = o.ref; S.pay.phone = o.phone || S.pay.phone; const amt = o.due != null ? dueNowOf(o) : o.total; S.pay.amount = String(amt); S.pay.due = amt; S.pay.from = o.yix ? 'yixdone' : 'done'; }
   go('pay');
 }
 const phDate = ms => new Date(ms).toLocaleString('en-PH', {timeZone: 'Asia/Manila', day: 'numeric', month: 'short', year: 'numeric', hour: 'numeric', minute: '2-digit', hour12: true});
@@ -3575,6 +3596,14 @@ function custMap(orders) {
   orders.forEach(o => { const p = phKey(o.phone); u(o.custKey, o.custKey); if (p) u(o.custKey, p); });
   const m = {}; orders.forEach(o => { m[o.ref] = f(o.custKey); }); return m;
 }
+function batchLbl(o) { const b = ((A.data && A.data.batches) || []).find(x => x.id === o.batch); return b ? b.name : ''; }
+function batchTag(o) { if (o.form !== 'MAMMOTH') return ''; const n = batchLbl(o); return n ? '<span class="tag kit">' + esc(n) + '</span>' : ''; }
+function batchMulti(orders) {
+  const ids = []; orders.filter(o => o.form === 'MAMMOTH' && o.status !== 'Removed').forEach(o => { if (!ids.includes(o.batch)) ids.push(o.batch); });
+  if (ids.length < 2) return '';
+  const names = ((A.data && A.data.batches) || []).filter(b => ids.includes(b.id)).map(b => esc(b.name));
+  return '<span class="tag ok" style="margin-left:0">Ordered in ' + ids.length + ' batches: ' + names.join(' + ') + '</span>';
+}
 function groupCust(orders) {
   const cm = custMap(((A.data && A.data.orders) || orders).filter(o => o.status !== 'Removed')), map = {}, list = [];
   orders.slice().sort((a, b) => a.createdAt < b.createdAt ? -1 : 1).forEach(o => {
@@ -3621,7 +3650,7 @@ function adminOrders() {
     '<button class="btn" id="newOrder">Add an order</button>' +
     '<div class="seg2" id="vw"><button class="opt" data-v="orders" aria-pressed="' + (A.view === 'orders') + '">By order</button><button class="opt" data-v="customers" aria-pressed="' + (A.view === 'customers') + '">By customer</button></div>' +
     '<div class="filters"><div class="full search"><span>' + ICON.search + '</span><input class="in" id="fq" type="search" placeholder="Search name, number or reference" value="' + esc(f.q) + '"></div>' +
-    '<select class="in" id="ff"><option value="">All forms</option>' + ['MAMMOTH', 'FUAN', 'FUAN3', 'FUAN4', 'FUAN5'].map(k => '<option value="' + k + '"' + (f.form === k ? ' selected' : '') + '>' + esc(k === 'MAMMOTH' ? 'Mammoth' : ((A.data.pub.forms[k] || {}).title || FUANS[k] || k)) + '</option>').join('') + '</select>' +
+    '<select class="in" id="ff"><option value="">All forms</option>' + ['MAMMOTH', 'KERUN', 'FUAN', 'FUAN3', 'FUAN4', 'FUAN5'].map(k => '<option value="' + k + '"' + (f.form === k ? ' selected' : '') + '>' + esc(k === 'MAMMOTH' ? 'Mammoth' : ((A.data.pub.forms[k] || {}).title || FUANS[k] || k)) + '</option>').join('') + '</select>' +
     '<select class="in" id="fp2"><option value="">Any payment</option>' + PAYS.map(x => '<option' + (f.pay === x ? ' selected' : '') + '>' + x + '</option>').join('') + '</select>' +
     '<select class="in" id="fs"><option value="">Any status</option>' + STATS.map(x => '<option' + (f.status === x ? ' selected' : '') + '>' + x + '</option>').join('') + '</select>' +
     '<select class="in" id="fsort"><option value="new"' + (A.sort === 'new' ? ' selected' : '') + '>Newest first</option><option value="old"' + (A.sort === 'old' ? ' selected' : '') + '>Oldest first</option><option value="big"' + (A.sort === 'big' ? ' selected' : '') + '>Biggest total</option><option value="name"' + (A.sort === 'name' ? ' selected' : '') + '>Name A to Z</option></select></div>' +
@@ -3668,6 +3697,7 @@ function adminOrders() {
   document.querySelectorAll('#vw [data-v]').forEach(b => b.onclick = () => { A.view = b.dataset.v; adminOrders(); });
   $('#fq').oninput = e => { f.q = e.target.value; draw(); };
   $('#ff').onchange = e => { f.form = e.target.value; draw(); };
+  $('#fb').onchange = e => { f.batch = e.target.value; draw(); };
   $('#fp2').onchange = e => { f.pay = e.target.value; draw(); };
   $('#fs').onchange = e => { f.status = e.target.value; draw(); };
   $('#fsort').onchange = e => { A.sort = e.target.value; draw(); };
@@ -3679,6 +3709,7 @@ function openCustomer(key) {
   if (!g) { closeModal(); return; }
   const t = g.all.reduce((s, o) => s + gtOf(o), 0), p = g.all.reduce((s, o) => s + paidOf(o), 0);
   const block = o => '<div class="oblock" data-o="' + esc(o.ref) + '"><div class="row spread"><b class="serif" style="font-size:17px">' + esc(o.ref) + '</b><span class="muted small">' + esc(o.formTitle) + '</span></div>' +
+    (batchTag(o) ? '<div style="margin-bottom:4px">' + batchTag(o).replace('class="tag kit"', 'class="tag kit" style="margin-left:0"') + '</div>' : '') +
     '<div class="muted small" style="margin-bottom:6px">' + esc(o.name) + ' · ' + esc(o.phone) + ' · ' + esc(o.region) + '</div>' +
     o.items.map(i => '<div class="iline"><span>' + esc(i.name) + ' ' + esc(i.spec) + ' <span class="muted">× ' + i.qty + '</span></span><b class="num">' + fmt(i.total) + '</b></div>').join('') +
     '<div class="iline muted"><span>Packaging</span><span class="num">' + fmt(o.packaging) + '</span></div><div class="iline muted"><span>Shipping</span><span class="num">' + fmt(o.shipping) + '</span></div>' +
@@ -3688,7 +3719,7 @@ function openCustomer(key) {
     '<div class="small muted" style="margin:6px 0">Fees collected ' + fmt(o.packaging + o.shipping) + ' · left after your costs ' + fmt(o.packaging + o.shipping - (o.packCost || 0) - (o.shipCost || 0)) + '</div>' +
     '<div class="row" style="gap:8px"><button class="btn sm" data-csave="' + esc(o.ref) + '">Save</button><button class="btn sm ghost" data-cedit="' + esc(o.ref) + '">Edit items</button></div></div>';
   modal('<div class="row spread"><h2 class="h-lg">' + esc(g.name) + '</h2><button class="iconbtn" id="mx" aria-label="Close">' + ICON.x + '</button></div>' +
-    '<div class="sumline" style="margin-top:6px"><span>Total <b>' + fmt(t) + '</b></span><span>Paid <b>' + fmt(p) + '</b></span><span>Balance <b>' + fmt(t - p) + '</b></span></div>' +
+    (batchMulti(g.all) ? '<div style="margin-top:6px">' + batchMulti(g.all) + '</div>' : '') + '<div class="sumline" style="margin-top:6px"><span>Total <b>' + fmt(t) + '</b></span><span>Paid <b>' + fmt(p) + '</b></span><span>Balance <b>' + fmt(t - p) + '</b></span></div>' +
     g.regular.map(block).join('') + (g.pasalo.length ? '<h3 class="h-md" style="margin:14px 0 4px">Pasalo orders</h3>' + g.pasalo.map(block).join('') : '') +
     '<button class="btn ghost" id="cdone" style="margin-top:8px">Close</button>');
   $('#mx').onclick = closeModal; $('#cdone').onclick = closeModal;
@@ -3712,7 +3743,7 @@ function drawEditor() {
   const opts = (arr, v) => arr.map(x => '<option' + (x === v ? ' selected' : '') + '>' + x + '</option>').join('');
   modal(
     '<div class="row spread"><h2 class="h-lg">' + (E.ref ? esc(E.ref) : 'New order') + '</h2><button class="iconbtn" id="mx" aria-label="Close">' + ICON.x + '</button></div>' +
-    '<div class="field" style="margin-top:14px"><label class="f">Group buy</label><select class="in" id="ef" ' + (E.ref ? 'disabled' : '') + '>' + ['FUAN5', 'FUAN4', 'MAMMOTH', 'FUAN', 'FUAN3'].map(k => '<option value="' + k + '"' + (E.form === k ? ' selected' : '') + '>' + esc((d.pub.forms[k] || {}).title || FUANS[k] || k) + '</option>').join('') + '</select></div>' +
+    '<div class="field" style="margin-top:14px"><label class="f">Group buy</label><select class="in" id="ef" ' + (E.ref ? 'disabled' : '') + '>' + ['KERUN', 'FUAN5', 'FUAN4', 'MAMMOTH', 'FUAN', 'FUAN3'].map(k => '<option value="' + k + '"' + (E.form === k ? ' selected' : '') + '>' + esc((d.pub.forms[k] || {}).title || FUANS[k] || k) + '</option>').join('') + '</select></div>' +
     '<div class="two"><div class="field"><label class="f">Name</label><input class="in" id="en" value="' + esc(E.name) + '"></div><div class="field"><label class="f">WhatsApp</label><input class="in" id="ep" type="tel" value="' + esc(E.phone) + '"></div></div>' +
     '<div class="two"><div class="field"><label class="f">Region</label><select class="in" id="er">' + opts(REGIONS, E.region) + '</select></div>' +
     '<div class="field" id="combBox"><label class="f">Shipping</label><select class="in" id="ec"><option value="0"' + (!E.combined ? ' selected' : '') + '>Regular</option><option value="1"' + (E.combined ? ' selected' : '') + '>Together with another order</option></select></div></div>' +
@@ -3788,7 +3819,7 @@ function adminInventory() {
     rows = rows.filter(r => I.f === 'all' ? true : I.f === 'orders' ? r.ordered > 0 : I.f === 'ready' ? r.kits > 0 : I.f === 'bunuan' ? r.waiting > 0 : I.f === 'todo' ? (r.kits > 0 && r.p.supply === SUPPLY[0]) : r.ordered === 0);
     rows.sort((a, b) => b.ordered - a.ordered || a.p.name.localeCompare(b.p.name));
     $('#ilist').innerHTML = rows.length ? rows.slice(0, 150).map(r =>
-      '<div class="card" style="padding:14px 16px"><div class="row spread"><div><b class="serif" style="font-size:19px">' + esc(r.p.name) + '</b><br><span class="muted small">' + esc(r.p.spec) + ' · ' + (r.p.form === 'MAMMOTH' ? 'Mammoth' : 'Fuan') + ' · ' + esc(r.p.category) + '</span></div>' +
+      '<div class="card" style="padding:14px 16px"><div class="row spread"><div><b class="serif" style="font-size:19px">' + esc(r.p.name) + '</b><br><span class="muted small">' + esc(r.p.spec) + ' · ' + (r.p.form === 'MAMMOTH' ? 'Mammoth' : r.p.form === 'KERUN' ? 'Kerun' : 'Fuan') + ' · ' + esc(r.p.category) + '</span></div>' +
       '<div style="text-align:right"><b class="num">' + r.ordered + '</b><br><span class="muted small">vials ordered</span></div></div>' +
       (r.ordered ? '<div class="kbar" style="margin-top:8px"><i style="width:' + (r.size > 1 ? Math.round(r.waiting / r.size * 100) : 100) + '%"></i></div>' +
         '<div class="small muted" style="margin:6px 0">' + r.kits + ' kit' + (r.kits === 1 ? '' : 's') + ' complete' + (r.waiting ? ' · ' + r.waiting + ' loose, needs ' + r.needed + ' more' : ' · nothing loose') + ' · ' + r.buyers + ' buyer' + (r.buyers === 1 ? '' : 's') + ' · ' + fmt(r.value) + '</div>' : '<div class="small muted" style="margin:6px 0">No orders yet</div>') +
@@ -3801,7 +3832,7 @@ function adminInventory() {
   document.querySelectorAll('#ichips [data-f]').forEach(b => b.onclick = () => { I.f = b.dataset.f; adminInventory(); });
   $('#cpfwd').onclick = () => {
     const lines = [];
-    ['MAMMOTH', 'FUAN', 'FUAN3', 'FUAN4', 'FUAN5'].forEach(f => {
+    ['MAMMOTH', 'KERUN', 'FUAN', 'FUAN3', 'FUAN4', 'FUAN5'].forEach(f => {
       const rs = withOrders.filter(r => r.p.form === f && r.kits > 0).sort((a, b) => a.p.name.localeCompare(b.p.name));
       if (!rs.length) return;
       lines.push(((d.pub.forms[f] || {}).title || f) + ': kits to forward');
@@ -4032,7 +4063,7 @@ function adminSettings() {
   };
 }
 async function refreshPublic() {
-  try { const b = await call('bootstrap'); S.cfg = b.settings; S.products = b.products; S.categories = b.categories || []; S.kits = b.kits; S.yixKits = b.yixKits || []; S.yixInfo = b.yixInfo || null; S.clockOff = (b.settings.now || Date.now()) - Date.now(); } catch (e) {}
+  try { const b = await call('bootstrap'); S.cfg = b.settings; S.products = b.products; S.categories = b.categories || []; S.kits = b.kits; S.yixKits = b.yixKits || []; S.kerunKits = b.kerunKits || []; S.yixInfo = b.yixInfo || null; S.clockOff = (b.settings.now || Date.now()) - Date.now(); } catch (e) {}
 }
 
 /* =================================================================== YIXING (customer) */
@@ -4749,6 +4780,7 @@ function openYixProducts() {
 
 /* =================================================================== BOOT */
 document.addEventListener('click', ev => {
+  const kk = ev.target.closest('[data-kkit]'); if (kk) { startForm('KERUN'); return; }
   const yk = ev.target.closest('[data-ykit]'); if (yk) { const k = (S.yixKits || []).find(x => x.code === yk.dataset.ykit); S.yixFocus = k || null; startForm('YIXING'); return; }
   const g = ev.target.closest('[data-go]'); if (g) { startForm(g.dataset.go); return; }
   if (ev.target.closest('#payBtn')) { openPay(null); return; }
@@ -4757,7 +4789,7 @@ document.addEventListener('click', ev => {
   if (ev.target.closest('#lastBtn')) { const r = store.get('blvc_recent', [])[0]; S.find.ref = r.ref; go('find'); }
 });
 function applyBoot(b) {
-  S.cfg = b.settings; S.products = b.products; S.categories = b.categories || []; S.kits = b.kits; S.yixKits = b.yixKits || []; S.yixInfo = b.yixInfo || null;
+  S.cfg = b.settings; S.products = b.products; S.categories = b.categories || []; S.kits = b.kits; S.yixKits = b.yixKits || []; S.kerunKits = b.kerunKits || []; S.yixInfo = b.yixInfo || null;
 }
 async function boot() {
   // show the last known page right away (instant on GitHub Pages), then refresh quietly in the background
