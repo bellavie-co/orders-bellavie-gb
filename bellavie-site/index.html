@@ -1477,7 +1477,7 @@ function gbInfo(k) {
     return {ico: ICON.heart, tag: 'Batch 2', desc: 'In stock in the Philippines · pay when you order · J&amp;T or Lalamove', facts: nt + '<span class="fact">Pay when you order</span>' + pbf, co,
       peek: I.names && I.names.length ? '<p class="small muted" style="margin:0 0 6px">A few of the ' + (I.count || I.names.length) + ' items:</p><div class="chips2">' + I.names.map(n => '<span class="fact">' + esc(n) + '</span>').join('') + '</div>' : ''};
   }
-  if (k === 'KERUN') return {ico: ICON.box, tag: 'Now open', desc: 'Kerun by the vial · 10 vials make a kit · a kit goes through once it is complete', facts: '<span class="fact">Min. 2 vials per peptide</span><span class="fact">Pay the packaging fee to secure</span><span class="fact">Refund if a kit is not completed</span>' + (noShipNow('KERUN') ? '<span class="fact">No shipping fee for now</span>' : ''), co, peek: ''};
+  if (k === 'KERUN') return {ico: ICON.box, tag: 'Now open', desc: 'Kerun by the vial · 10 vials make a kit · a kit goes through once it is complete', facts: '<span class="fact">Min. 2 vials per peptide</span><span class="fact">Pay the packaging fee to secure</span><span class="fact">Refund if a kit is not completed</span>' + (S.cfg.labels && S.cfg.labels.open ? '<span class="fact">Vial labels optional' + (S.cfg.labels.fee > 0 ? ' · ' + fmt(S.cfg.labels.fee).replace('.00', '') + ' per vial' : '') + '</span>' : '') + (noShipNow('KERUN') ? '<span class="fact">No shipping fee for now</span>' : ''), co, peek: ''};
   if (k === 'MAMMOTH') { const lb = S.cfg.labels, mmc = S.cfg.mm || {}; return {ico: ICON.box, tag: 'Now open', desc: 'Pick peptides by the vial · 10 vials make a kit', facts: '<span class="fact">Min. 2 vials per peptide</span>' + (mmc.shipNow ? '' : '<span class="fact">No shipping fee for now</span>') + (lb && lb.open ? '<span class="fact">Vial labels optional' + (lb.fee > 0 ? ' · ' + fmt(lb.fee).replace('.00', '') + ' per vial' : '') + '</span>' : ''), co, peek: ''}; }
   return {ico: ICON.drop, tag: k === 'FUAN3' ? 'New' : '', desc: 'Half kit (5 vials) or a full kit (10 vials)', facts: '', co, peek: ''};
 }
@@ -2416,11 +2416,11 @@ function renderCartBar() {
 const placeLabel = () => { const m = S.draft.payNow; return m === 'now' ? 'Place order &amp; send payment' : m === 'later' ? '🛍 Keep in my cart' : 'Choose how you will pay'; };
 const placeNote = () => { const m = S.draft.payNow; return m === 'later' ? 'A cart is not an order and nothing is reserved. Your items are only secured once your order is paid.' : 'Your invoice and reference number appear right after you place your order.'; };
 const labFeeEach = () => (S.cfg.labels && S.cfg.labels.open && Number(S.cfg.labels.fee)) || 0;
-const labOn = () => S.form === 'MAMMOTH' && !S.editing && S.cfg.labels && S.cfg.labels.open;
+const labOn = () => isShop(S.form) && !S.editing && S.cfg.labels && S.cfg.labels.open;
 const labCodes = () => labOn() ? calc().items.filter(i => (S.draft.lab || []).includes(i.p.code)) : [];
 const labVialsNow = () => labCodes().reduce((a, i) => a + i.q, 0);
 const labFeeNow = () => Math.round(labFeeEach() * labVialsNow() * 100) / 100;
-const payTotal = () => S.form === 'KERUN' ? calc().packaging : Math.round((calc().total + labFeeNow()) * 100) / 100;
+const payTotal = () => S.form === 'KERUN' ? Math.round((calc().packaging + labFeeNow()) * 100) / 100 : Math.round((calc().total + labFeeNow()) * 100) / 100;
 function labelChoiceHtml() {
   if (!labOn()) return '';
   const it = calc().items, fee = labFeeEach();
@@ -2631,7 +2631,7 @@ async function place() {
   const payload = {form: S.form, name: d.name, phone: d.phone, region: d.region, note: d.note,
     items: c.items.map(i => ({code: i.p.code, qty: i.q})), combined: holdT2 ? false : d.combined, mammothRef: holdT2 ? '' : d.mammothRef};
   if (needAddr) payload.address = addrJoin(d.a);
-  if (S.form === 'MAMMOTH' && !e && labCodes().length) payload.labels = labCodes().map(i => i.p.code);
+  if (isShop(S.form) && !e && labCodes().length) payload.labels = labCodes().map(i => i.p.code);
   if (holdQ) payload.hold = S.hold.ans;
   payload.vouchers = (d.vlist || []).map(v => v.code);
   if (needsPayNow()) payload.proof = {image: proofJpeg(drawProof({kind: 'ORDER', ref: (((S.cfg.forms[S.form] || {}).title || S.form) + ' ORDER · ' + d.name.trim()).toUpperCase(), amount: String(isShop(S.form) ? payTotal() : c.total), img: S.fp.img}, Date.now() + (S.fp.off || 0)))};
@@ -2659,7 +2659,7 @@ async function place() {
 /* ---------- Fuan */
 const needsPayNow = () => !!PAYNOW[S.form] && !S.editing && (!isShop(S.form) || (S.draft && S.draft.payNow === 'now'));
 function fuanPayCard() {
-  return '<div class="card paycard"><h2 class="h-md" style="margin-bottom:6px">' + (S.form === 'KERUN' ? 'Pay the packaging fee to secure your order' : 'Pay to place your order') + '</h2><p style="margin:0 0 12px;font-size:15.5px">Send exactly <b class="num" id="payamt"></b>' + (S.form === 'KERUN' ? ' (packaging fee), then upload your screenshot. The balance for your items is paid after your kits are complete. If a kit is not completed, we refund you.' : ', then upload your screenshot. Your order is only placed with your payment.') + '</p><div id="pinfo"><div class="spin" style="margin:10px auto"></div></div>' +
+  return '<div class="card paycard"><h2 class="h-md" style="margin-bottom:6px">' + (S.form === 'KERUN' ? 'Pay the packaging fee to secure your order' : 'Pay to place your order') + '</h2><p style="margin:0 0 12px;font-size:15.5px">Send exactly <b class="num" id="payamt"></b>' + (S.form === 'KERUN' ? (labFeeNow() > 0 ? ' (packaging fee + vial labels)' : ' (packaging fee)') + ', then upload your screenshot. The balance for your items is paid after your kits are complete. If a kit is not completed, we refund you.' : ', then upload your screenshot. Your order is only placed with your payment.') + '</p><div id="pinfo"><div class="spin" style="margin:10px auto"></div></div>' +
     '<div class="field" style="margin:14px 0 0"><label class="btn ghost" id="pfl" for="pf" style="cursor:pointer">' + ICON.card + ' <span id="pft">Choose payment screenshot</span></label><input type="file" id="pf" accept="image/*" style="position:absolute;opacity:0;width:1px;height:1px"><img id="ppv" alt="Your payment screenshot" style="display:none;max-width:100%;max-height:260px;border-radius:12px;border:1.5px solid var(--blush2);margin-top:10px"></div></div>';
 }
 function bindFuanPay() {
@@ -2788,7 +2788,7 @@ function doneView() {
     '<a class="btn soft" href="' + esc(waApp(o.invoice)) + '">' + ICON.wa + ' Open in the WhatsApp app</a></div></div>' +
     '<a class="btn soft" href="' + esc(S.cfg.communityLink) + '" target="_blank" rel="noopener">' + ICON.wa + ' Join our WhatsApp community</a></div>' +
     (o.status !== 'Removed' && !(o.due != null && o.due <= 0.004) ? '<div class="card" style="margin-top:16px"><h2 class="h-md" style="margin-bottom:4px">' + (o.due > 0.004 ? 'Pay <span class="num">' + fmt(dueNowOf(o)) + '</span>' : 'Ready to pay?') + '</h2><p class="small muted" style="margin-bottom:12px">Upload your payment screenshot here. We add a watermark with this reference number for you.</p><button class="btn" id="payBtn2">' + ICON.up + ' Upload payment proof</button><div id="paylist" style="margin-top:12px"></div></div>' : '') +
-    (o.form === 'MAMMOTH' && o.status !== 'Removed' && S.cfg.labels && S.cfg.labels.open ? '<div class="card" style="margin-top:16px"><h2 class="h-md" style="margin-bottom:4px">Vial labels (optional)</h2><p class="small muted" style="margin-bottom:12px">We already have your delivery address. Want vial labels &amp; numbers' + (S.cfg.labels.fee > 0 ? ' (' + fmt(S.cfg.labels.fee) + ' per vial, optional)' : ' (optional)') + '.</p><button class="btn" id="goAddr">Add vial labels</button><div id="addrErr"></div></div>' : '') +
+    ((o.form === 'MAMMOTH' || o.form === 'KERUN') && o.status !== 'Removed' && S.cfg.labels && S.cfg.labels.open ? '<div class="card" style="margin-top:16px"><h2 class="h-md" style="margin-bottom:4px">Vial labels (optional)</h2><p class="small muted" style="margin-bottom:12px">We already have your delivery address. Want vial labels &amp; numbers' + (S.cfg.labels.fee > 0 ? ' (' + fmt(S.cfg.labels.fee) + ' per vial, optional)' : ' (optional)') + '.</p><button class="btn" id="goAddr">Add vial labels</button><div id="addrErr"></div></div>' : '') +
     '<div style="height:18px"></div>' + receiptHtml(o) +
     (o.lockReason ? '<div class="alert warn" style="margin-top:16px">' + esc(o.lockReason) + '</div>' : '') +
     '<div class="stack" style="margin-top:18px">' +
