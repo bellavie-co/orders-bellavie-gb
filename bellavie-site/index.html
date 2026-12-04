@@ -2433,7 +2433,7 @@ function bindLabChoice() {
   const box = $('#labChoice'); if (!box) return;
   box.querySelectorAll('[data-lc]').forEach(c => c.onchange = () => {
     const a = new Set(S.draft.lab || []); if (c.checked) a.add(c.dataset.lc); else a.delete(c.dataset.lc); S.draft.lab = [...a];
-    box.outerHTML = labelChoiceHtml(); bindLabChoice(); const pa = $('#payamt'); if (pa) pa.textContent = fmt(payTotal());
+    box.outerHTML = labelChoiceHtml(); bindLabChoice(); const pa = $('#payamt'); if (pa) pa.textContent = fmt(payTotal()); renderSummary();
   });
 }
 function payChoiceHtml() {
@@ -2626,8 +2626,10 @@ function summaryHtml() {
     '<div class="line"><span>Items subtotal</span><span class="num">' + fmt(c.sub) + '</span></div>' +
     '<div class="line"><span>Packaging fee' + (c.onlyAddons ? ' <span class="muted small">(none for add-ons only)</span>' : '') + '</span><span class="num">' + fmt(c.packaging) + '</span></div>' +
     '<div class="line"><span>' + shipLabel + '</span><span class="num">' + (kc ? 'not charged yet' : c.region || c.combined ? (c.shipLater ? 'not charged yet' : fmt(c.shipping)) : 'pick a region') + '</span></div>' +
+    (labFeeNow() > 0 ? '<div class="line"><span>Vial labels <span class="muted small">(' + labVialsNow() + ' vial' + (labVialsNow() === 1 ? '' : 's') + ')</span></span><span class="num">' + fmt(labFeeNow()) + '</span></div>' : '') +
     vchLines(c.vc.parts) +
-    '<div class="line total"><span>Total</span><span class="num">' + fmt(c.total) + '</span></div>';
+    '<div class="line total"><span>Total' + (S.form === 'KERUN' ? ' <span class="muted small">(with labels)</span>' : '') + '</span><span class="num">' + fmt(S.form === 'KERUN' ? Math.round((c.total + labFeeNow()) * 100) / 100 : c.total) + '</span></div>' +
+    (S.form === 'KERUN' && !S.editing ? '<div class="line" style="margin-top:6px;background:#FDE7EF;border-radius:12px;padding:10px 12px"><span><b>To pay now to reserve</b><br><span class="muted small">packaging fee' + (labFeeNow() > 0 ? ' + labels' : '') + '</span></span><span class="num"><b>' + fmt(payTotal()) + '</b></span></div>' : '');
 }
 function renderSummary() { const el = $('#summary'); if (el) el.innerHTML = summaryHtml(); const pa = $('#payamt'); if (pa) pa.textContent = fmt(isShop(S.form) ? payTotal() : calc().total); }
 function dupAsk(ref) {
