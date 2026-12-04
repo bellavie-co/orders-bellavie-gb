@@ -941,7 +941,7 @@ const REGIONS = ['Luzon', 'Visayas', 'Mindanao'];
 const FUANS = {FUAN: 'Fuan GB2', FUAN3: 'Fuan GB3', FUAN4: 'Fuan GTT', FUAN5: 'Last Fuan GB for the year'}, PAYNOW = {FUAN3: 1, FUAN4: 1, FUAN5: 1, MAMMOTH: 1};
 const fuanName = f => (S.cfg && S.cfg.forms && S.cfg.forms[f] && S.cfg.forms[f].title) || FUANS[f] || f;
 const isShop = f => f === 'MAMMOTH' || f === 'KERUN';
-const noShipNow = f => f === 'KERUN' ? !(S.cfg.kr && S.cfg.kr.shipNow) : f === 'MAMMOTH' ? !(S.cfg.mm && S.cfg.mm.shipNow) : (f === 'FUAN5' ? !(S.cfg.fu5 && S.cfg.fu5.shipNow) : false);
+const noShipNow = f => f === 'KERUN' ? true : f === 'MAMMOTH' ? !(S.cfg.mm && S.cfg.mm.shipNow) : (f === 'FUAN5' ? !(S.cfg.fu5 && S.cfg.fu5.shipNow) : false);
 const tierPrice = (p, q) => p && p.tier && q >= p.tier.qty ? p.tier.price : p.vialPrice;
 const tierNote = p => p && p.tier ? fmt(p.vialPrice).replace('.00', '') + ' each · ' + fmt(p.tier.price).replace('.00', '') + ' each for ' + p.tier.qty + ' or more' : '';
 
@@ -1137,7 +1137,7 @@ function calc() {
   const combined = hl || (d.combined && S.mm && S.mm.ref === d.mammothRef.trim().toUpperCase());
   const region = hl ? '' : (combined ? S.mm.region : d.region);
   const onlyAddons = items.length > 0 && items.every(i => i.p.addon);
-  const mmc = cfg.mm || {}, isMM = f === 'MAMMOTH', bigPack = isMM && mmc.packBigFee > 0 && sub > mmc.packBigOver, noShipF = f === 'KERUN' ? !(cfg.kr && cfg.kr.shipNow) : isMM ? !mmc.shipNow : (f === 'FUAN5' && !(cfg.fu5 && cfg.fu5.shipNow));
+  const mmc = cfg.mm || {}, isMM = f === 'MAMMOTH', bigPack = isMM && mmc.packBigFee > 0 && sub > mmc.packBigOver, noShipF = f === 'KERUN' ? true : isMM ? !mmc.shipNow : (f === 'FUAN5' && !(cfg.fu5 && cfg.fu5.shipNow));
   const packaging = (onlyAddons || hl || (combined && S.mm && S.mm.hold)) ? 0 : (bigPack ? mmc.packBigFee : cfg.packagingFee);
   const keptShip = (S.editing && S.editing.shipping) || 0, shipLater = noShipF && !combined && !keptShip;
   const shipping = combined ? 0 : (noShipF ? keptShip : (region ? cfg.ship[region] : 0));
@@ -2274,7 +2274,7 @@ async function startForm(form, resume) {
   const info = S.cfg.forms[form];
   S.form = form; S.mode = {}; S.fuan = {size: 0}; S.cart = {}; S.step = 1; S.q = ''; S.filter = 'all'; S.cat = ''; S.open = {}; S.mm = null;
   S.editing = null; S.editBase = {}; S.editBasePrice = {};
-  S.draft = {name: '', phone: store.get('blvc_phone', ''), region: '', note: '', combined: false, mammothRef: '', a: {st: '', br: '', ci: '', pr: '', zp: '', lm: ''}, payNow: '', lab: []};
+  S.draft = {name: '', phone: store.get('blvc_phone', ''), region: '', note: '', combined: false, courier: '', mammothRef: '', a: {st: '', br: '', ci: '', pr: '', zp: '', lm: ''}, payNow: '', lab: []};
   if (resume) applyCartTo(form, resume);
   go(isShop(form) ? 'shop' : 'fuan');
 }
@@ -2489,9 +2489,43 @@ function detailsView() {
   vchMount(S.draft, S.form, S.editing, () => calc().sub, renderSummary);
   $('#place').onclick = place;
 }
+const KR_COURIERS = [
+  {k: 'Lalamove', sub: 'Fee at the current rate', addr: true, info: 'The Lalamove fee depends on the rate at that time. We arrange it with you through a <b>Telegram PM</b>, and you pay the fee <b>when your order arrives</b>. We need your address for this.'},
+  {k: 'J&T', sub: 'Booked by your location', addr: true, info: 'We book J&amp;T based on your location and arrange it with you through a <b>Telegram PM</b>. We need your address for this.'},
+  {k: 'Shopee Co', sub: 'Link sent when it arrives', addr: false, info: 'We send you the Shopee Co link on <b>Telegram</b> when your order arrives. No address needed now.'}];
+const krNeedsAddr = c => (KR_COURIERS.find(x => x.k === c) || {}).addr === true;
+function krShipHtml(d, e) {
+  return '<div id="holdBox"></div><div class="field" id="krShipBox"><label class="f">Shipping option</label><div class="seg" id="krCourier">' +
+    KR_COURIERS.map(c => '<button class="opt" type="button" data-c="' + esc(c.k) + '" aria-pressed="' + (d.courier === c.k) + '">' + esc(c.k) + '<small>' + esc(c.sub) + '</small></button>').join('') + '</div>' +
+    '<p class="hint" style="margin-top:8px"><b>No shipping fee is charged now.</b> You only pay the packaging fee (and optional labels) to reserve.</p><div id="krInfo"></div></div><div id="krArea"></div>';
+}
+function renderKrArea() {
+  const d = S.draft, e = S.editing, c = KR_COURIERS.find(x => x.k === d.courier);
+  const inf = $('#krInfo'); if (inf) inf.innerHTML = c ? '<div class="alert ok" style="margin-top:8px">' + c.info + '</div>' : '';
+  const a = $('#krArea'); if (!a) return;
+  a.innerHTML = !c ? '' : '<div class="field" id="regionBox"><label class="f">Where are we shipping?</label><div class="seg" id="regions">' +
+    REGIONS.map(r => '<button class="opt" type="button" data-r="' + r + '" aria-pressed="' + (d.region === r) + '">' + r + '</button>').join('') + '</div></div>' + (c.addr && !e ? mmAddrHtml(d) : '');
+  bindRegions(); bindMmAddr();
+}
+function bindKrShip() {
+  const box = $('#krCourier'); if (!box) return;
+  box.onclick = ev => {
+    const b = ev.target.closest('[data-c]'); if (!b) return;
+    S.draft.courier = b.dataset.c; S.draft.combined = false;
+    box.querySelectorAll('.opt').forEach(x => x.setAttribute('aria-pressed', String(x.dataset.c === S.draft.courier)));
+    renderKrArea(); renderSummary();
+  };
+  renderKrArea();
+}
 function detailsForm(isFuan) {
   isFuan = true; // every group buy can ship together with another order
   const d = S.draft, cfg = S.cfg, e = S.editing;
+  if (S.form === 'KERUN') {
+    return '<div class="card"><div class="field"><label class="f" for="nm">Your name</label><input class="in" id="nm" autocomplete="name" placeholder="Full name" value="' + esc(d.name) + '"></div>' +
+      '<div class="field"><label class="f" for="ph">WhatsApp number</label><input class="in" id="ph" type="tel" inputmode="tel" autocomplete="tel" placeholder="0917 123 4567" value="' + esc(d.phone) + '"><p class="hint">' + (e ? 'This number identifies your order and cannot be changed here.' : 'We use it to send your invoice and to find your order later.') + '</p></div>' +
+      krShipHtml(d, e) +
+      '<div class="field" style="margin-bottom:0"><label class="f" for="nt">Notes <span class="muted">(optional)</span></label><textarea class="in" id="nt" placeholder="Anything we should know?">' + esc(d.note) + '</textarea></div></div>';
+  }
   let ship = '';
   if (isFuan) {
     ship = '<div id="holdBox"></div><div class="field" id="shipField"><label class="f">Shipping</label><div class="seg two" id="shipMode">' +
@@ -2537,6 +2571,7 @@ function bindDetails(isFuan) {
   $('#nt').oninput = ev => { d.note = ev.target.value; };
   if (!isFuan) { bindRegions(); return; }
   holdUI(); holdWatch(d, e, holdUI);
+  if (S.form === 'KERUN') { d.combined = false; bindKrShip(); return; }
   $('#shipMode').onclick = ev => { const b = ev.target.closest('[data-m]'); if (!b) return; d.combined = b.dataset.m === 'mm'; S.mm = null; renderShipArea(); renderSummary(); markShipMode(); };
   renderShipArea();
 }
@@ -2585,11 +2620,12 @@ function summaryHtml() {
     const msg = '';
     return '<div class="item"><div class="line" style="padding:0"><div><b>' + esc(it.p.name) + '</b><br><span class="muted small">' + esc(it.p.spec) + '</span></div><div class="num" style="text-align:right"><b>' + fmt(it.total) + '</b><br><span class="muted small">' + it.q + ' × ' + fmt(it.price) + '</span></div></div>' + (msg ? '<div style="margin-top:6px">' + msg + '</div>' : '') + '</div>';
   }).join('');
-  const shipLabel = c.combined ? 'Shipping (together with your other order)' : (c.region ? 'Shipping · ' + c.region : 'Shipping');
+  const kc = S.form === 'KERUN' ? S.draft.courier : '';
+  const shipLabel = kc ? 'Shipping · ' + kc : c.combined ? 'Shipping (together with your other order)' : (c.region ? 'Shipping · ' + c.region : 'Shipping');
   return items + '<div class="divider"></div>' +
     '<div class="line"><span>Items subtotal</span><span class="num">' + fmt(c.sub) + '</span></div>' +
     '<div class="line"><span>Packaging fee' + (c.onlyAddons ? ' <span class="muted small">(none for add-ons only)</span>' : '') + '</span><span class="num">' + fmt(c.packaging) + '</span></div>' +
-    '<div class="line"><span>' + shipLabel + '</span><span class="num">' + (c.region || c.combined ? (c.shipLater ? 'not charged yet' : fmt(c.shipping)) : 'pick a region') + '</span></div>' +
+    '<div class="line"><span>' + shipLabel + '</span><span class="num">' + (kc ? 'not charged yet' : c.region || c.combined ? (c.shipLater ? 'not charged yet' : fmt(c.shipping)) : 'pick a region') + '</span></div>' +
     vchLines(c.vc.parts) +
     '<div class="line total"><span>Total</span><span class="num">' + fmt(c.total) + '</span></div>';
 }
@@ -2619,16 +2655,17 @@ async function place() {
     if (!d.payNow) { const pc = $('#payChoice'); if (pc) pc.scrollIntoView({behavior: 'smooth', block: 'center'}); return fail('Please tell us if you are ready to pay now, or keep your items in your cart.'); }
     if (d.payNow === 'later') return keepInCart();
   }
+  if (S.form === 'KERUN' && !KR_COURIERS.some(x => x.k === d.courier)) { const cb = $('#krCourier'); if (cb) cb.scrollIntoView({behavior: 'smooth', block: 'center'}); return fail('Please choose your shipping option: Lalamove, J&T or Shopee Co.'); }
   const holdQ = holdOn(d, e), holdT2 = holdTogether(d, e);
   if (holdQ && !S.hold.ans) { const hb = $('#holdBox'); if (hb) hb.scrollIntoView({behavior: 'smooth', block: 'center'}); return fail('Please tell us whether your earlier Yixing order has already shipped.'); }
   if (holdT2) { /* ships together with the earlier order: no region needed */ }
   else if (d.combined) {
     if (!(S.mm && S.mm.ref === d.mammothRef.trim().toUpperCase())) return fail(MSG.mmCheck);
   } else if (!d.region) return fail(MSG.region);
-  const needAddr = (isShop(S.form) || S.form === 'FUAN5') && !e && !holdT2 && !d.combined;
+  const needAddr = S.form === 'KERUN' ? (!e && krNeedsAddr(d.courier)) : ((isShop(S.form) || S.form === 'FUAN5') && !e && !holdT2 && !d.combined);
   if (needAddr && !mmAddrOk(d.a)) { const ab = $('#mmAddr'); if (ab) ab.scrollIntoView({behavior: 'smooth', block: 'center'}); return fail('Please complete your delivery address: street, barangay, city, province and a 4-digit ZIP code.'); }
   if (needsPayNow() && !(S.fp && S.fp.img)) { fail('Upload your payment screenshot to place your order.'); const pl = $('#pfl'); if (pl) pl.scrollIntoView({behavior: 'smooth', block: 'center'}); return; }
-  const payload = {form: S.form, name: d.name, phone: d.phone, region: d.region, note: d.note,
+  const payload = {form: S.form, name: d.name, phone: d.phone, region: d.region, note: d.note, courier: S.form === 'KERUN' ? d.courier : undefined,
     items: c.items.map(i => ({code: i.p.code, qty: i.q})), combined: holdT2 ? false : d.combined, mammothRef: holdT2 ? '' : d.mammothRef};
   if (needAddr) payload.address = addrJoin(d.a);
   if (isShop(S.form) && !e && labCodes().length) payload.labels = labCodes().map(i => i.p.code);
@@ -2744,6 +2781,7 @@ function receiptHtml(o) {
     '<div class="line"><span class="muted">Name</span><b>' + esc(o.name) + '</b></div>' +
     '<div class="line"><span class="muted">WhatsApp</span><b>' + esc(o.phone) + '</b></div>' +
     '<div class="line"><span class="muted">Ship to</span><b>' + esc(o.region) + (o.shipOpt !== 'Standard' ? ' · together with ' + esc(o.mammothRef) : '') + '</b></div>' +
+    (o.courier ? '<div class="line"><span class="muted">Shipping option</span><b>' + esc(o.courier) + '</b></div><p class="hint" style="margin:2px 0 6px">' + esc(({'Lalamove': 'Fee based on the rate at that time, arranged on Telegram and paid when your order arrives.', 'J&T': 'Booked by your location and arranged on Telegram.', 'Shopee Co': 'We send the link on Telegram when your order arrives. No shipping fee yet.'})[o.courier] || '') + '</p>' : '') +
     '<div class="divider"></div>' +
     o.items.map(it => '<div class="item"><div class="line" style="padding:0"><div><b>' + esc(it.name) + '</b><br><span class="muted small">' + esc(it.spec) + '</span></div><div class="num" style="text-align:right"><b>' + fmt(it.total) + '</b><br><span class="muted small">' + it.qty + ' × ' + fmt(it.price) + '</span></div></div>' +
       '' + '</div>').join('') +
@@ -2820,7 +2858,7 @@ function beginEdit() {
   S.form = o.form; S.mode = {}; S.fuan = {size: 0}; S.cart = {}; S.editBase = {}; S.editBasePrice = {}; S.mm = null; S.q = ''; S.filter = 'all'; S.cat = ''; S.open = {};
   o.items.forEach(i => { S.cart[i.code] = i.qty; S.editBase[i.code] = i.qty; S.editBasePrice[i.code] = i.price; });
   S.editing = {ref: o.ref, phone: o.phone, region: o.region};
-  S.draft = {name: o.name, phone: o.phone, region: o.region, note: o.note, combined: o.shipOpt !== 'Standard', mammothRef: o.mammothRef || '', vlist: vdefsOf(o)};
+  S.draft = {name: o.name, phone: o.phone, region: o.region, note: o.note, courier: o.courier || '', combined: o.shipOpt !== 'Standard', mammothRef: o.mammothRef || '', vlist: vdefsOf(o)};
   if (S.draft.combined) S.mm = {ref: o.mammothRef, region: o.region, hold: !!o.hostHold};
   S.justSaved = '';
   go(isShop(o.form) ? 'shop' : 'fuan');
@@ -3686,7 +3724,7 @@ function adminOrders() {
       '<div class="ocard" style="cursor:default"><button class="ohead" data-ref="' + esc(o.ref) + '"><div class="row spread"><span class="ref">' + esc(o.ref) + '</span><b class="num">' + fmt(gtOf(o)) + '</b></div>' +
       '<div>' + esc(o.name) + (o.pasalo ? ' <span class="tag plain">pasalo</span>' : '') + ' · <span class="muted">' + esc(o.phone) + ' · ' + esc(o.region) + '</span></div>' +
       '<div style="margin-top:6px"><span class="tag ' + payCls(o.pay) + '" style="margin-left:0">' + esc(o.pay) + '</span><span class="tag plain">' + esc(o.status) + '</span>' +
-      (o.status !== 'Removed' ? '<span class="tag ' + (o.kitStatus === 'Complete' ? 'ok' : 'kit') + '">kits: ' + esc(o.kitStatus) + '</span>' : '') + (o.shipOpt !== 'Standard' && o.mammothRef ? '<span class="tag ok">ships with ' + esc(o.mammothRef) + '</span>' : '') + guestTag(o.ref) + vTag(o) + (o.status !== 'Removed' && cnt[cmAll[o.ref]] > 1 ? '<span class="tag kit">' + cnt[cmAll[o.ref]] + ' orders from this customer</span>' : '') + '</div>' +
+      (o.status !== 'Removed' ? '<span class="tag ' + (o.kitStatus === 'Complete' ? 'ok' : 'kit') + '">kits: ' + esc(o.kitStatus) + '</span>' : '') + (o.shipOpt !== 'Standard' && o.mammothRef ? '<span class="tag ok">ships with ' + esc(o.mammothRef) + '</span>' : '') + (o.courier ? '<span class="tag kit">' + esc(o.courier) + (o.courier === 'Shopee Co' ? ' · send link' : ' · PM on Telegram') + '</span>' : (o.form === 'KERUN' && o.status !== 'Removed' ? '<span class="tag plain">no courier chosen</span>' : '')) + guestTag(o.ref) + vTag(o) + (o.status !== 'Removed' && cnt[cmAll[o.ref]] > 1 ? '<span class="tag kit">' + cnt[cmAll[o.ref]] + ' orders from this customer</span>' : '') + '</div>' +
       '<div class="muted small" style="margin-top:6px">' + o.items.map(i => esc(i.name) + ' ' + esc(i.spec) + ' ×' + i.qty).join(' · ') + '</div>' + balLine(o) + '</button>' +
       '<div class="qrow">' + sel(PAYS, o.pay, 'data-qp="' + esc(o.ref) + '" aria-label="Payment status"') + sel(STATS, o.status, 'data-qs="' + esc(o.ref) + '" aria-label="Order status"') + '</div></div>').join('')
       : '<div class="card center"><p class="h-md">No orders here yet</p><p class="muted">Orders from the website show up as soon as they are placed.</p></div>';
@@ -3733,9 +3771,9 @@ function openCustomer(key) {
 }
 function openOrderEditor(ref) {
   const d = A.data, o = ref ? d.orders.find(x => x.ref === ref) : null;
-  A.edit = o ? {ref: o.ref, form: o.form, name: o.name, phone: o.phone, region: o.region, combined: o.shipOpt !== 'Standard', mammothRef: o.mammothRef || '', note: o.note,
+  A.edit = o ? {ref: o.ref, form: o.form, name: o.name, phone: o.phone, region: o.region, courier: o.courier || '', combined: o.shipOpt !== 'Standard', mammothRef: o.mammothRef || '', note: o.note,
     items: o.items.map(i => ({code: i.code, qty: i.qty, price: i.price})), vouchers: o.voucher ? (o.voucher.list || [o.voucher]).map(x => x.code).join(', ') : '', pay: o.pay, status: o.status, adminRemarks: o.adminRemarks || '', packagingFee: o.packaging, shippingFee: o.shipping, waCustomer: 'https://api.whatsapp.com/send?phone=' + invPh(o.phone) + '&text=' + encodeURIComponent(o.invoice || ''), packCost: o.packCost || '', shipCost: o.shipCost || ''}
-    : {packCost: '', shipCost: '', ref: '', form: 'MAMMOTH', name: '', phone: '', region: 'Luzon', combined: false, mammothRef: '', note: '', items: [], pay: 'Unpaid', status: 'Received', adminRemarks: '', packagingFee: '', shippingFee: ''};
+    : {packCost: '', shipCost: '', ref: '', form: 'MAMMOTH', name: '', phone: '', region: 'Luzon', courier: '', combined: false, mammothRef: '', note: '', items: [], pay: 'Unpaid', status: 'Received', adminRemarks: '', packagingFee: '', shippingFee: ''};
   drawEditor();
 }
 function drawEditor() {
@@ -3747,6 +3785,7 @@ function drawEditor() {
     '<div class="two"><div class="field"><label class="f">Name</label><input class="in" id="en" value="' + esc(E.name) + '"></div><div class="field"><label class="f">WhatsApp</label><input class="in" id="ep" type="tel" value="' + esc(E.phone) + '"></div></div>' +
     '<div class="two"><div class="field"><label class="f">Region</label><select class="in" id="er">' + opts(REGIONS, E.region) + '</select></div>' +
     '<div class="field" id="combBox"><label class="f">Shipping</label><select class="in" id="ec"><option value="0"' + (!E.combined ? ' selected' : '') + '>Regular</option><option value="1"' + (E.combined ? ' selected' : '') + '>Together with another order</option></select></div></div>' +
+    (E.form === 'KERUN' ? '<div class="field"><label class="f">Courier <span class="muted">(chosen by the buyer)</span></label><select class="in" id="ecr"><option value=""' + (!E.courier ? ' selected' : '') + '>Not chosen</option>' + ['Lalamove', 'J&T', 'Shopee Co'].map(k => '<option' + (E.courier === k ? ' selected' : '') + '>' + k + '</option>').join('') + '</select>' + (() => { const lb = (d.labels || []).find(l => l.ref === E.ref); const ad = lb && lb.address; return '<p class="hint" style="margin-top:6px">' + (E.courier === 'Lalamove' ? 'PM her on Telegram for the current Lalamove rate. She pays it when the order arrives.' : E.courier === 'J&T' ? 'PM her on Telegram to book J&amp;T by location.' : E.courier === 'Shopee Co' ? 'Send the Shopee Co link on Telegram when the order arrives. No shipping fee yet.' : '') + '</p>' + (ad ? '<div class="receipt pre" style="text-align:left;margin-top:6px"><b>Address:</b> ' + esc(ad) + '</div>' : (E.courier && E.courier !== 'Shopee Co' ? '<p class="hint">No address saved yet. Ask her on Telegram.</p>' : '')); })() + '</div>' : '') +
     '<div class="field" id="mmBoxA"><label class="f">Ships together with (reference of the main order)</label><input class="in" id="em" value="' + esc(E.mammothRef) + '" placeholder="BLVC-MMGB-XXXXXX"></div>' +
     '<label class="f">Items</label><div id="eitems"></div><button class="btn soft sm" id="addItem" style="margin-bottom:16px">Add item</button>' +
     '<div class="two"><div class="field"><label class="f">Packaging fee <span class="muted">(blank = default)</span></label><input class="in" id="epk" type="number" step="0.01" value="' + esc(E.packagingFee) + '"></div><div class="field"><label class="f">Shipping fee <span class="muted">(blank = default)</span></label><input class="in" id="esh" type="number" step="0.01" value="' + esc(E.shippingFee) + '"></div></div>' +
@@ -3762,6 +3801,7 @@ function drawEditor() {
   bind('#evc', 'vouchers'); bind('#en', 'name'); bind('#ep', 'phone'); bind('#er', 'region', 'change'); bind('#em', 'mammothRef'); bind('#epk', 'packagingFee'); bind('#esh', 'shippingFee'); bind('#epc', 'packCost'); bind('#esc2', 'shipCost');
   bind('#epay', 'pay', 'change'); bind('#est', 'status', 'change'); bind('#eno', 'note'); bind('#ear', 'adminRemarks');
   $('#ec').onchange = e => { E.combined = e.target.value === '1'; toggleComb(); };
+  if ($('#ecr')) $('#ecr').onchange = e => { E.courier = e.target.value; drawEditor(); };
   $('#ef').onchange = e => { E.form = e.target.value; E.items = []; drawEditor(); };
   $('#mx').onclick = closeModal;
   $('#addItem').onclick = () => { const first = d.products.find(p => p.form === E.form); if (first) { E.items.push({code: first.code, qty: first.min, price: ''}); drawItems(); } };
