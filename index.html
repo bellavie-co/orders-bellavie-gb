@@ -938,7 +938,7 @@ const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({'&':'&amp
 const fmt = n => '₱' + Number(n || 0).toLocaleString('en-PH', {minimumFractionDigits: 2, maximumFractionDigits: 2});
 const when = iso => { try { return new Date(iso).toLocaleString('en-PH', {dateStyle: 'medium', timeStyle: 'short', timeZone: 'Asia/Manila'}); } catch (e) { return ''; } };
 const REGIONS = ['Luzon', 'Visayas', 'Mindanao'];
-const FUANS = {FUAN: 'Fuan GB2', FUAN3: 'Fuan GB3', FUAN4: 'Fuan GTT', FUAN5: 'Last Fuan GB for the year'}, PAYNOW = {FUAN3: 1, FUAN4: 1, FUAN5: 1, MAMMOTH: 1};
+const FUANS = {FUAN: 'Fuan GB2', FUAN3: 'Fuan GB3', FUAN4: 'Fuan GTT', FUAN5: 'Last Fuan GB for the year'}, PAYNOW = {FUAN3: 1, FUAN4: 1, FUAN5: 1, MAMMOTH: 1, KERUN: 1};
 const fuanName = f => (S.cfg && S.cfg.forms && S.cfg.forms[f] && S.cfg.forms[f].title) || FUANS[f] || f;
 const isShop = f => f === 'MAMMOTH' || f === 'KERUN';
 const noShipNow = f => f === 'KERUN' ? true : f === 'MAMMOTH' ? !(S.cfg.mm && S.cfg.mm.shipNow) : (f === 'FUAN5' ? !(S.cfg.fu5 && S.cfg.fu5.shipNow) : false);
