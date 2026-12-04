@@ -1091,9 +1091,10 @@ function kitInfo(p, qty) {
   const rest = total % size;
   return {size, base, baseRest: base % size, rest, needed: rest ? size - rest : 0, mineComplete, mineWait: qty - mineComplete};
 }
+const krHasOrder = () => !!S.editing || store.get('blvc_recent', []).some(x => x.form === 'KERUN');
 const krWater = p => /water|suppl/i.test(String(p.category || '') + ' ' + String(p.name || '')) || !!p.addon;
 function minFor(p) {
-  if (S.form === 'KERUN' && p.kitSize > 1 && !krWater(p) && kitInfo(p, 0).baseRest > 0) return 1;   // the server checks you already have a real Kerun order
+  if (S.form === 'KERUN' && p.kitSize > 1 && !krWater(p) && kitInfo(p, 0).baseRest > 0 && krHasOrder()) return 1;   // the server also checks you already have a real Kerun order
   if (false && S.cfg.singleVial && p.single !== false && p.kitSize > 1 && !(p.sizes && p.sizes.length) && kitInfo(p, 0).baseRest > 0) return 1;
   return p.min;
 }
@@ -2497,14 +2498,14 @@ const krNeedsAddr = c => (KR_COURIERS.find(x => x.k === c) || {}).addr === true;
 function krShipHtml(d, e) {
   return '<div id="holdBox"></div><div class="field" id="krShipBox"><label class="f">Shipping option</label><div class="seg" id="krCourier">' +
     KR_COURIERS.map(c => '<button class="opt" type="button" data-c="' + esc(c.k) + '" aria-pressed="' + (d.courier === c.k) + '">' + esc(c.k) + '<small>' + esc(c.sub) + '</small></button>').join('') + '</div>' +
-    '<p class="hint" style="margin-top:8px"><b>No shipping fee is charged now.</b> You only pay the packaging fee (and optional labels) to reserve.</p><div id="krInfo"></div></div><div id="krArea"></div>';
+    (e ? '<p class="hint" style="margin-top:8px"><b>Adding to your order has no extra packaging fee.</b> Only vial labels are charged, if you want them. Fill in the address only if we do not have it yet.</p>' : '<p class="hint" style="margin-top:8px"><b>No shipping fee is charged now.</b> You only pay the packaging fee (and optional labels) to reserve.</p>') + '<div id="krInfo"></div></div><div id="krArea"></div>';
 }
 function renderKrArea() {
   const d = S.draft, e = S.editing, c = KR_COURIERS.find(x => x.k === d.courier);
   const inf = $('#krInfo'); if (inf) inf.innerHTML = c ? '<div class="alert ok" style="margin-top:8px">' + c.info + '</div>' : '';
   const a = $('#krArea'); if (!a) return;
   a.innerHTML = !c ? '' : '<div class="field" id="regionBox"><label class="f">Where are we shipping?</label><div class="seg" id="regions">' +
-    REGIONS.map(r => '<button class="opt" type="button" data-r="' + r + '" aria-pressed="' + (d.region === r) + '">' + r + '</button>').join('') + '</div></div>' + (c.addr && !e ? mmAddrHtml(d) : '');
+    REGIONS.map(r => '<button class="opt" type="button" data-r="' + r + '" aria-pressed="' + (d.region === r) + '">' + r + '</button>').join('') + '</div></div>' + (c.addr ? mmAddrHtml(d) : '');
   bindRegions(); bindMmAddr();
 }
 function bindKrShip() {
@@ -2664,7 +2665,7 @@ async function place() {
   else if (d.combined) {
     if (!(S.mm && S.mm.ref === d.mammothRef.trim().toUpperCase())) return fail(MSG.mmCheck);
   } else if (!d.region) return fail(MSG.region);
-  const needAddr = S.form === 'KERUN' ? (!e && krNeedsAddr(d.courier)) : ((isShop(S.form) || S.form === 'FUAN5') && !e && !holdT2 && !d.combined);
+  const needAddr = S.form === 'KERUN' ? (krNeedsAddr(d.courier) && (!e || mmAddrOk(d.a))) : ((isShop(S.form) || S.form === 'FUAN5') && !e && !holdT2 && !d.combined);
   if (needAddr && !mmAddrOk(d.a)) { const ab = $('#mmAddr'); if (ab) ab.scrollIntoView({behavior: 'smooth', block: 'center'}); return fail('Please complete your delivery address: street, barangay, city, province and a 4-digit ZIP code.'); }
   if (needsPayNow() && !(S.fp && S.fp.img)) { fail('Upload your payment screenshot to place your order.'); const pl = $('#pfl'); if (pl) pl.scrollIntoView({behavior: 'smooth', block: 'center'}); return; }
   const payload = {form: S.form, name: d.name, phone: d.phone, region: d.region, note: d.note, courier: S.form === 'KERUN' ? d.courier : undefined,
@@ -3115,8 +3116,8 @@ function adminView() {
   const invIn = iso => { if (A.view === 'all' || !A.view) return true; const bs0 = A.raw.batches || [], bi0 = bs0.findIndex(b => b.id === A.view); if (bi0 < 0) return true; const t = Date.parse(iso); return t >= bs0[bi0].start && t < (bs0[bi0 + 1] ? bs0[bi0 + 1].start : Infinity); };
   const sales = live.reduce((a, o) => a + saleOf(o), 0) + (A.raw.invoices || []).filter(v => invIn(v.createdAt)).reduce((a, v) => a + v.custom.reduce((b, x) => b + x.qty * x.price, 0), 0), unpaid = live.filter(o => o.pay !== 'Paid').length;
   const pendingPay = (d.payments || []).filter(x => x.status === 'Pending').length, nCarts = (A.raw.carts || []).length;
-  const tabs = owner ? [['orders', 'Orders'], ['payments', 'Payments' + (pendingPay ? ' (' + pendingPay + ')' : '')], ['yixing', 'Yixing'], ['invoices', 'Invoices'], ['news', 'Announce'], ['poll', 'Poll'], ['bingo', 'Bingo'], ['search', 'Archive'], ['labels', 'Labels'], ['customers', 'Customers'], ['carts', 'Carts' + (nCarts ? ' (' + nCarts + ')' : '')], ['sales', 'Sales'], ['vouchers', 'Vouchers'], ['inventory', 'Inventory'], ['proceeds', 'Proceeds'], ['products', 'Products'], ['settings', 'Settings']]
-    : [['orders', 'Orders'], ['payments', 'Payments' + (pendingPay ? ' (' + pendingPay + ')' : '')], ['yixing', 'Yixing'], ['invoices', 'Invoices'], ['labels', 'Labels'], ['customers', 'Customers'], ['carts', 'Carts' + (nCarts ? ' (' + nCarts + ')' : '')], ['account', 'My passcode']];
+  const tabs = owner ? [['orders', 'Orders'], ['payments', 'Payments' + (pendingPay ? ' (' + pendingPay + ')' : '')], ['yixing', 'Yixing'], ['kerun', 'Kerun'], ['invoices', 'Invoices'], ['news', 'Announce'], ['poll', 'Poll'], ['bingo', 'Bingo'], ['search', 'Archive'], ['labels', 'Labels'], ['customers', 'Customers'], ['carts', 'Carts' + (nCarts ? ' (' + nCarts + ')' : '')], ['sales', 'Sales'], ['vouchers', 'Vouchers'], ['inventory', 'Inventory'], ['proceeds', 'Proceeds'], ['products', 'Products'], ['settings', 'Settings']]
+    : [['orders', 'Orders'], ['payments', 'Payments' + (pendingPay ? ' (' + pendingPay + ')' : '')], ['yixing', 'Yixing'], ['kerun', 'Kerun'], ['invoices', 'Invoices'], ['labels', 'Labels'], ['customers', 'Customers'], ['carts', 'Carts' + (nCarts ? ' (' + nCarts + ')' : '')], ['account', 'My passcode']];
   if (!tabs.some(t => t[0] === A.tab)) A.tab = 'orders';
   const bs = A.raw.batches || [], cur = A.raw.curBatch;
   $('#app').innerHTML =
@@ -3128,7 +3129,7 @@ function adminView() {
   $('#back').onclick = () => { A.token = ''; A.data = null; A.raw = null; A.view = ''; A.role = ''; go('welcome'); toast('Logged out. See you soon'); };
   if ($('#bsel')) $('#bsel').onchange = e => { A.view = e.target.value; A.data = batchFilter(A.raw); adminView(); };
   document.querySelectorAll('[data-t]').forEach(b => b.onclick = () => { A.tab = b.dataset.t; adminView(); });
-  ({orders: adminOrders, payments: adminPayments, yixing: adminYixing, invoices: adminInvoices, news: adminNews, poll: adminPoll, bingo: adminBingo, search: adminSearch, labels: adminLabels, customers: adminCustomers, carts: adminCarts, sales: adminSales, vouchers: adminVouchers, inventory: adminInventory, proceeds: adminProceeds, products: adminProducts, settings: adminSettings, account: adminAccount})[A.tab]();
+  ({orders: adminOrders, payments: adminPayments, yixing: adminYixing, kerun: adminKerun, invoices: adminInvoices, news: adminNews, poll: adminPoll, bingo: adminBingo, search: adminSearch, labels: adminLabels, customers: adminCustomers, carts: adminCarts, sales: adminSales, vouchers: adminVouchers, inventory: adminInventory, proceeds: adminProceeds, products: adminProducts, settings: adminSettings, account: adminAccount})[A.tab]();
 }
 
 /* --- announcements tab: post what you send on WhatsApp; it shows on the welcome page right away */
@@ -3310,6 +3311,26 @@ function adminSearch() {
 }
 
 /* --- carts tab: temporary saved carts (not orders) */
+function adminKerun() {
+  const d = A.data, live = d.orders.filter(o => o.form === 'KERUN' && o.status !== 'Removed'), labs = {};
+  (d.labels || []).forEach(l => labs[l.ref] = l);
+  const sec = o => o.secured ? '<span class="tag ok">packaging paid</span>' : '<span class="tag bad">packaging not paid</span>';
+  const total = live.reduce((a, o) => a + gtOf(o), 0), paid = live.reduce((a, o) => a + (o.paid || 0), 0);
+  const kr = (d.kitRows || []).filter(k => k.form === 'KERUN');
+  const groups = [['Lalamove', 'PM on Telegram for the current Lalamove rate. They pay it when the order arrives.'], ['J&T', 'PM on Telegram and book J&T by their location.'], ['Shopee Co', 'Send the Shopee Co link on Telegram when the order arrives. No address needed.'], ['', 'No shipping option chosen yet. Ask them on Telegram.']];
+  const card = o => { const l = labs[o.ref], ad = l && l.address; return '<button class="ocard" data-kr="' + esc(o.ref) + '"><div class="row spread"><b>' + esc(o.name) + '</b><span class="ref">' + esc(o.ref) + '</span></div><div class="small muted">' + esc(o.phone) + ' · ' + esc(o.region) + ' · ' + o.vials + ' vials · ' + fmt(gtOf(o)) + '</div>' + (ad ? '<div class="small" style="margin-top:4px">📍 ' + esc(ad) + '</div>' : (o.courier === 'Lalamove' || o.courier === 'J&T' ? '<div class="small muted" style="margin-top:4px">No address saved yet</div>' : '')) + '<div style="margin-top:6px">' + sec(o) + '<span class="tag ' + payCls(o.pay) + '">' + esc(o.pay) + '</span>' + (o.kitStatus ? '<span class="tag kit">kits: ' + esc(o.kitStatus) + '</span>' : '') + '</div></button>'; };
+  $('#tab').innerHTML =
+    '<div class="stats"><div class="stat"><b>' + live.length + '</b><span>orders</span></div><div class="stat"><b>' + live.reduce((a, o) => a + o.vials, 0) + '</b><span>vials</span></div><div class="stat"><b>' + live.filter(o => o.secured).length + '</b><span>packaging paid</span></div></div>' +
+    (isOwner() ? '<div class="sumline"><span>Total <b>' + fmt(total) + '</b></span><span>Paid <b>' + fmt(paid) + '</b></span></div>' : '') +
+    '<h2 class="h-md" style="margin:14px 0 6px">Kits in the bunuan</h2>' +
+    (kr.length ? '<div class="card" style="padding:10px 14px">' + kr.map(k => '<div class="line" style="padding:5px 0"><span><b>' + esc(k.name) + '</b> <span class="muted small">' + esc(k.spec) + '</span></span><span class="num small">' + k.ordered + ' vials · ' + k.kits + ' kit' + (k.kits === 1 ? '' : 's') + ' done · ' + (k.waiting > 0 ? '<b>' + k.waiting + ' in bunuan, ' + k.needed + ' more needed</b>' : 'complete') + '</span></div>').join('') + '</div>' : '<div class="card center"><p class="muted" style="margin:0">No Kerun orders yet.</p></div>') +
+    '<h2 class="h-md" style="margin:18px 0 6px">Shipping to arrange</h2>' +
+    groups.map(g => { const list = live.filter(o => (o.courier || '') === g[0]); if (!list.length) return ''; return '<div class="card" style="padding:12px 14px;margin-bottom:10px"><div class="row spread"><b class="serif" style="font-size:19px">' + esc(g[0] || 'Not chosen') + '</b><span class="tag plain">' + list.length + '</span></div><p class="hint" style="margin:2px 0 8px">' + g[1] + '</p>' + list.map(card).join('') + '</div>'; }).join('') +
+    (live.length ? '' : '<div class="card center"><p class="muted" style="margin:0">Orders show here as soon as they are placed.</p></div>') +
+    '<div class="row" style="margin-top:8px"><button class="btn soft" id="krAdd">Add a Kerun order</button></div>';
+  document.querySelectorAll('[data-kr]').forEach(b => b.onclick = () => openOrderEditor(b.dataset.kr));
+  $('#krAdd').onclick = () => { openOrderEditor(''); if (A.edit) { A.edit.form = 'KERUN'; drawEditor(); } };
+}
 function adminCarts() {
   const cs = A.raw.carts || [], days = A.raw.pub.cartDays || 3;
   const left = iso => { const h = Math.max(0, Math.round((Date.parse(iso) - Date.now()) / 36e5)); return h >= 48 ? Math.round(h / 24) + ' days' : h + ' hr'; };
